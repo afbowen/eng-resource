@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 
 from .models import AuditEvent, Claim, ConfigRevision, HostStatus, Intent, Lease, ModeRevision, OperatingMode, Page, Resource
 from .protocol import VERSION, ResourceError
+from .ssh import SSHTransport
 from .transport import Transport, UnixTransport
 
 
@@ -17,6 +18,10 @@ class Client:
     @classmethod
     def local(cls, socket_path: str | PathLike | None = None, *, project: str | None = None, timeout: float = 5.0):
         return cls(UnixTransport(socket_path, timeout), project=project)
+
+    @classmethod
+    def for_host(cls, alias: str, profile_path: str | PathLike, *, project: str | None = None, timeout: float = 15.0):
+        return cls(SSHTransport(alias, profile_path, timeout), project=project)
 
     def __enter__(self):
         return self

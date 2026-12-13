@@ -98,12 +98,19 @@ The default tests create Unix sockets in private temporary directories and use
 simulated resources. Restricted execution environments may require an approved
 run that allows local Unix sockets.
 
-## V0.1B — Remote access and human approval
+## V0.1B — Restricted SSH transport
 
-Add the OpenSSH bridge, operator-managed host profiles, pinned host identity,
-scoped credentials, and independent approval requests and decisions. Document
-provisioning and removal. Use an isolated loopback or test environment for
-transport verification before any authorized remote rollout.
+The next usable increment authenticates an enrolled Unix principal over
+restricted SSH and relays the same protocol to the daemon. This branch depends
+on `feat/initial-resource-manager` for the daemon, local client and policy.
+The maintainer approved a standing grant limited to a synthetic Pi profile.
+General operation review and session management are deferred. Existing
+`require_approval` rules continue to fail closed until an approval workflow
+is implemented.
+
+Use an isolated loopback or test environment for transport verification before
+any authorized remote rollout. Record host-specific qualification separately
+from portable tests.
 
 Acceptance evidence
 
@@ -111,10 +118,6 @@ Acceptance evidence
   decisions, stable IDs and audit order. Fail on host-key mismatch, unknown
   credentials, unauthorized project, alternate command or subsystem, and
   attempts to obtain a PTY or forwarding using the bridge credentials.
-- Use two role identities to request and review a lease acquisition. Check
-  approval scope, visibility, expiry, self-approval denial, explicit denial,
-  stale approval rejection, exact owner and payload binding, and one-time use
-  during concurrent requests. Persist approval state through daemon restart.
 - Disconnect during an operation and exercise idempotent retry. Confirm all
   grants, denials and conflicts can be correlated to authenticated actors;
   disconnected remote clients cannot make hardware safe to reassign.

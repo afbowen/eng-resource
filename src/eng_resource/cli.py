@@ -1,4 +1,4 @@
-"""Command-line client for the V0.1A Unix service."""
+"""Command-line client for the engineering resource daemon."""
 
 import argparse
 import json
@@ -38,8 +38,11 @@ def _pages(parser):
 
 
 def _parser():
-    parser = _Parser(prog="erm", description="Local engineering resource control")
-    parser.add_argument("--socket", type=Path)
+    parser = _Parser(prog="erm", description="Engineering resource control")
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument("--socket", type=Path)
+    target.add_argument("--host")
+    parser.add_argument("--ssh-profiles", type=Path)
     parser.add_argument("--project")
     parser.add_argument("--json", action="store_true")
     group = parser.add_subparsers(required=True)
@@ -127,7 +130,12 @@ def main(argv=None):
     try:
         args = vars(_parser().parse_args(argv))
         json_output = args.pop("json")
-        client = Client.local(args.pop("socket"), project=args.pop("project"))
+        socket_path, host = args.pop("socket"), args.pop("host")
+        profiles, project = args.pop("ssh_profiles"), args.pop("project")
+        if (host is None) != (profiles is None):
+            raise bad("--host and --ssh-profiles must be used together.")
+        client = (Client.for_host(host, profiles, project=project) if host is not None
+                  else Client.local(socket_path, project=project))
         method = args.pop("method")
         mutation = args.pop("mutation")
         operation_id = args.pop("operation_id", None)
