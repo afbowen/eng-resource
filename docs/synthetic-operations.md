@@ -93,5 +93,10 @@ jobs drain, then stop the new socket and service instances. Confirm their
 cgroups are empty. Resolve quarantined holds only after the administrator
 verifies the matching runner has stopped and records evidence. Restore the
 prior release selection or deactivate only the new units and credentials.
-Preserve daemon data, the earlier dispatcher, tunnel and firewall policy.
-Verify their operation and record the final host state.
+The job release upgrades the daemon database from schema 1 to 2. Back up
+the database before upgrading. To disable execution while retaining the
+migrated state, restart this release without `--synthetic-runner-socket`.
+Recovery to an earlier daemon requires its compatible pre-upgrade database
+backup. Archive the migrated database and audit evidence before restoring.
+Preserve the earlier dispatcher, tunnel and firewall policy. Verify their
+operation and record the final host state.

@@ -28,10 +28,19 @@ The original workspace remains available for review.
 | --- | --- |
 | Foundation `94a9d4e`, `PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=src python3 -m unittest discover -s tests -q` | Passed, 27 offline tests on VPS x86-64 with Python 3.12.3. |
 | SSH branch `db7cc90`, same suite | Passed, 32 tests. A disposable loopback OpenSSH 9.6p1 server with `StrictModes yes`, temporary keys, and a fixture forced relay to a real Unix daemon passed inventory parity, alternate-command rejection, wrong-key rejection and wrong-host-key rejection. The first fixture attempt was refused by StrictModes under `/tmp`. Moving the temporary credentials into a private directory beneath the development account resolved it with StrictModes still enabled. Administrator-owned admission files and the installed SSH configuration remain unqualified. |
-| Runner branch, same suite | Passed, 41 tests including CLI retrieval over a real Unix socket with a fixture runner, policy, durable replay, schema migration, recovery, bounded output and timeout. The fixtures do not demonstrate real containment. |
+| Runner branch, same suite | 42 tests passed, including CLI retrieval over a real Unix socket with a fixture runner, policy, durable replay, schema migration, recovery, bounded output and timeout. The added contention case used real advisory locks with fixture ownership. |
+| Installed candidate `146b1cce51e1c579a38c5ae5c73b444c81f6c566` | Offline wheel build from a clean source export with pip 24.0, setuptools 68.1.2 and wheel 0.42.0. Wheel SHA-256 `84ff2e5c37d72abdf9048454e6c85b98157846cab0ff59bbee0841aee26591a1`. Fresh temporary venv install, `pip check`, all four console entry points, SDK/CLI/daemon parity and refusal to submit when the runner is absent passed. |
+| Remote job lifecycle fixture | Passed through real loopback OpenSSH and a real daemon. Normal `erm` submission, same-operation replay, status/result, lease release and one audited launch were observed. The fixture runner returned a canned result without executing the submitted source. |
 | Unit syntax and native policy | `systemd-analyze verify` passed on systemd 255 using a temporary copy with the local Python executable path substituted. The installed libseccomp 2.5.5 exported native BPF on x86-64. Neither check installed policy or started a runner. |
-| VPS real isolation | Blocked. `unshare --user --map-root-user /usr/bin/true` failed writing the UID map under existing policy. Bubblewrap was absent and the VPS package candidate was 0.9.0. The exact AppArmor denial and a compatible launcher/service path remain to be qualified. |
+| VPS real isolation | Blocked. `unshare --user --map-root-user /usr/bin/true` failed writing the UID map under existing policy. Bubblewrap was absent and the VPS package candidate was 0.9.0. The managed command runner separately failed during UID-map setup. The earlier HIL review also recorded a managed runner loopback `RTM_NEWADDR` failure. The exact AppArmor denial and a compatible launcher/service path remain to be qualified. |
 | Pi real isolation and VPS-to-Pi test | Blocked pending administrator action. Earlier operator evidence covers a Bubblewrap 0.12 smoke run, the reverse tunnel, nftables and the existing dispatcher allowlist. The new installed service, SSH path, verified job execution, bounded result and cleanup await qualification using [the runbook](../synthetic-operations.md). |
 
-Independent review and GitHub merge approval remain open. SynEng integration
+The GitHub remote rejected the push because the VPS SSH key is read-only.
+GitHub CLI is unauthenticated. The local branches retain all commits.
+Independent review and GitHub merge approval remain open.
+
+While target qualification was blocked, a clean export of thermal-capture's
+`036fd139cd71c58f3bec4340d08aba8a1e7f591d` shared-camera branch passed 221
+offline tests with all three hardware tests deselected. The temporary build
+used uv 0.9.25, the checked-in lockfile and CPython 3.12.3. SynEng integration
 and thermal hardware access depend on the verified Pi execution milestone.

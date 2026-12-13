@@ -5,12 +5,14 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 from uuid import uuid4
 
 from eng_resource import Client
 from eng_resource.protocol import MAX_FRAME, ResourceError, decode_frame, frame
 from eng_resource.ssh import MAX_DIAGNOSTICS, SSHTransport
-from eng_resource.ssh_bridge import _relay
+from eng_resource.ssh_bridge import _admission, _relay
 from support import ADMIN_UID, Fixture, wire
 
 
@@ -127,3 +129,18 @@ print(json.dumps({'schema_version': 1, 'request_id': request['request_id'], 'res
             env=os.environ | {"SSH_ORIGINAL_COMMAND": "erm-v1 extra"}, capture_output=True, timeout=2,
         )
         self.assertEqual((result.returncode, result.stdout, result.stderr), (2, b"", b""))
+
+    def test_admission_refuses_third_session_and_recovers_after_release(self):
+        for name in ("0.lock", "1.lock"):
+            (self.directory / name).touch(mode=0o440)
+        inspect = os.fstat
+
+        def fixture_stat(fd):
+            return SimpleNamespace(st_uid=0, st_mode=inspect(fd).st_mode)
+
+        with patch("eng_resource.ssh_bridge.os.fstat", side_effect=fixture_stat):
+            with _admission(self.directory), _admission(self.directory):
+                with self.assertRaises(BlockingIOError), _admission(self.directory):
+                    self.fail("A third bridge took an occupied admission slot.")
+            with _admission(self.directory):
+                pass
