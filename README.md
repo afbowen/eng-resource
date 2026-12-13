@@ -33,5 +33,5 @@ ARM64 and Raspberry Pi runtime verification are still open.
 After V0.1A approval, continue with the
 [V0.1B acceptance criteria](docs/roadmap.md#v01b--remote-access-and-human-approval).
 Use an isolated test environment for the SSH bridge. Live rollout and hardware
-access require separate authorization. Consult the shared `eng-standards`
-repository when available.
+access require separate authorization. See [repository instructions](AGENTS.md)
+for the pinned engineering standards and standing authorization.

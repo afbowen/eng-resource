@@ -25,6 +25,5 @@ revisions order mutations. Runtime fencing after reassignment needs an
 independent grant checked by the broker or revoked by the runner.
 
 V0.1A packages a dependency-free Python runtime. Setuptools and wheel are build
-dependencies. The engineering standards checkout currently contains an
-introductory README. Review the packaging, deployment and interface choices
-against detailed standards when those become available.
+dependencies. The [repository instructions](../../AGENTS.md) pin the approved
+engineering standards for subsequent work.
