@@ -14,10 +14,11 @@ import struct
 import sys
 from contextlib import contextmanager
 from pathlib import Path
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Thread
 from time import monotonic
 
 from ..protocol import MAX_FRAME, ResourceError, decode, frame, socket_frame
+from ..runner_transport import UnixSyntheticRunner
 from ..transport import default_socket, default_state
 from .config import parse_config
 from .service import Service, response
@@ -125,6 +126,7 @@ class _Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
         self.service = service
         self.slots = BoundedSemaphore(32)
         self.last_tick = monotonic()
+        self.job_thread = None
         super().__init__(address, _Handler)
 
     def process_request(self, request, client_address):
@@ -155,12 +157,22 @@ class _Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
         if now - self.last_tick >= 1.0:
             self.last_tick = now
             try:
-                self.service.reconcile()
+                available = self.job_thread is None or not self.job_thread.is_alive()
+                job = self.service.reconcile(take_job=available)
+                if job is not None:
+                    self.job_thread = Thread(target=self._run_job, args=(job,), daemon=True)
+                    self.job_thread.start()
             except Exception:
                 LOG.exception("Lease reconciliation could not finish")
 
+    def _run_job(self, job):
+        try:
+            self.service.run_job(job)
+        except Exception:
+            LOG.exception("Job state could not be finalized")
 
-def run(socket_path, state_dir, config_path, socket_mode):
+
+def run(socket_path, state_dir, config_path, socket_mode, runner_path=None):
     uid = os.geteuid()
     if uid == 0:
         raise RuntimeError("Run ermd as an unprivileged user")
@@ -181,7 +193,8 @@ def run(socket_path, state_dir, config_path, socket_mode):
             config = _read_config(config_path, uid)
         clock, store = Clock(), Store(database)
         store.initialize(config, clock.now())
-        service = Service(store, clock, uid)
+        runner = UnixSyntheticRunner(runner_path) if runner_path else None
+        service = Service(store, clock, uid, runner)
         service.reconcile(startup=True)
         with _Server(str(socket_path), service) as server:
             bound = socket_path.lstat()
@@ -209,12 +222,13 @@ def main(argv=None):
     parser.add_argument("--state-dir", type=Path, default=default_state())
     parser.add_argument("--config", type=Path, help="protected JSON configuration for initial bootstrap")
     parser.add_argument("--socket-mode", choices=("0600", "0660"), default="0600")
+    parser.add_argument("--synthetic-runner-socket", type=Path, help="administrator-owned private synthetic runner socket")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(name)s: %(message)s")
     os.umask(0o077)
     signal.signal(signal.SIGTERM, _stop)
     try:
-        run(args.socket, args.state_dir, args.config, int(args.socket_mode, 8))
+        run(args.socket, args.state_dir, args.config, int(args.socket_mode, 8), args.synthetic_runner_socket)
     except KeyboardInterrupt:
         return 0
     except (OSError, RuntimeError, ResourceError, sqlite3.Error) as error:

@@ -126,6 +126,14 @@ Pause for V0.1B review before V0.1C.
 
 ## V0.1C — Managed jobs and verified isolation
 
+The first increment is the synthetic-only [ADR 0004](adr/0004-synthetic-python-profile.md)
+profile. It depends on `feat/restricted-ssh-bridge` for the VPS entry point.
+Verify portable admission, result and recovery first, then the
+[installed VPS or lab service and ARM64 Pi path](synthetic-operations.md).
+Only then add assigned development workspaces and a separately reviewed P3
+profile. The broader managed-job criteria below still apply when those
+capabilities are implemented.
+
 Prototype and select the runner. Ship a reviewed profile for isolated arbitrary
 code inside assigned development/dataset directories and scoped device access
 for the profiles that pass verification. Keep unverified profiles unavailable

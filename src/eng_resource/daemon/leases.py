@@ -110,7 +110,7 @@ def _conflict(ctx, claim, cap):
                             details={"conflicts": [details]})
 
 
-def acquire(ctx, params):
+def acquire(ctx, params, *, action="lease.acquire"):
     fields(params, ("claims", "intent", "ttl_seconds"), ("purpose", "require_enforcement"))
     requested = array(params["claims"], "claims", 1, MAX_BUNDLE)
     intent = choice(params["intent"], Intent, "intent")
@@ -119,7 +119,7 @@ def acquire(ctx, params):
     if flag(params.get("require_enforcement", False), "require_enforcement"):
         raise ResourceError("ENFORCEMENT_UNAVAILABLE", "V0.1A provides cooperative reservations.")
     claims = _bundle(ctx, requested)
-    decisions, capabilities = _authorize(ctx, claims, "lease.acquire", intent)
+    decisions, capabilities = _authorize(ctx, claims, action, intent)
     if ttl > min(item.max_ttl_seconds for item in decisions):
         raise ResourceError("POLICY_LIMIT", "Requested TTL exceeds the host policy limit.")
     active = ctx.db.execute("SELECT count(*) FROM leases WHERE principal_id = ? AND project = ? AND state != 'released'",
@@ -129,6 +129,8 @@ def acquire(ctx, params):
     for claim, cap in zip(claims, capabilities):
         _conflict(ctx, claim, cap)
     hard = min(item.max_lease_seconds for item in decisions)
+    if action == "job.submit" and hard < ttl:
+        raise ResourceError("POLICY_LIMIT", "The authorized hold does not cover execution and cleanup.")
     expires = min(ttl, hard)
     lease_id = str(uuid4())
     ctx.db.execute("""INSERT INTO leases VALUES (?, ?, ?, ?, ?, 'active', 1, ?, ?, ?, ?, ?, ?, NULL, ?)""", (
@@ -154,6 +156,8 @@ def _active(ctx, params):
     ctx.audit_details["lease_id"] = row["lease_id"]
     if row["state"] != "active":
         raise ResourceError("LEASE_STALE", "This lease is no longer active.", details={"state": row["state"], "reason": row["reason"]})
+    if _job_state(ctx, row) is not None:
+        raise ResourceError("JOB_MANAGED_LEASE", "The host runner owns this job lease.")
     expect_revision(params["revision"], row["revision"])
     return row
 
@@ -198,6 +202,11 @@ def _recovery_types(ctx, row):
             for claim in json.loads(row["claims"])}
 
 
+def _job_state(ctx, row):
+    job = ctx.db.execute("SELECT state FROM jobs WHERE lease_id = ?", (row["lease_id"],)).fetchone()
+    return job["state"] if job is not None else None
+
+
 def release(ctx, params):
     fields(params, ("lease_id", "revision"), ("evidence",))
     row = _active(ctx, params)
@@ -221,6 +230,8 @@ def resolve(ctx, params):
     expect_revision(params["revision"], row["revision"])
     if row["state"] != "quarantined":
         raise ResourceError("RECOVERY_NOT_PENDING", "Only a quarantined lease can be resolved.")
+    if _job_state(ctx, row) in {"starting", "running"}:
+        raise ResourceError("JOB_MANAGED_LEASE", "The runner has not relinquished its job lease.")
     evidence = string(params["evidence"], "recovery evidence", 512)
     return lease_view(ctx, _transition(ctx, row, "released", "OPERATOR_RECOVERY", actor=ctx.actor["principal_id"], evidence=evidence))
 
@@ -239,7 +250,7 @@ def reap(ctx, *, startup=False):
             else:
                 continue
             row = _transition(ctx, row, "stale", reason, actor=None)
-        if _recovery_types(ctx, row) == {"automatic"}:
+        if _job_state(ctx, row) is None and _recovery_types(ctx, row) == {"automatic"}:
             _transition(ctx, row, "released", "SIMULATION_RECOVERED", actor=None)
         else:
             _transition(ctx, row, "quarantined", row["reason"] or "RECOVERY_REQUIRED", actor=None)

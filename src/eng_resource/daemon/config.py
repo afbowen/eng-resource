@@ -9,7 +9,7 @@ from ..protocol import array, bad, choice, encode, fields, flag, identifier, nam
 
 MAX_TTL = 86400
 MAX_BUNDLE = 64
-ACTIONS = {"resource.inspect", "lease.acquire", "lease.renew"}
+ACTIONS = {"resource.inspect", "lease.acquire", "lease.renew", "job.submit"}
 BINDINGS = {
     "usb": ({"vendor_id", "product_id"}, {"serial", "usb_path"}),
     "camera": (set(), {"device", "vendor_id", "product_id", "serial", "usb_path"}),

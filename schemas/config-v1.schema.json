@@ -91,7 +91,7 @@
       "properties": {
         "rule_id": {"$ref": "#/definitions/name"},
         "effect": {"enum": ["allow", "require_approval", "deny"]},
-        "actions": {"type": "array", "uniqueItems": true, "minItems": 1, "items": {"enum": ["resource.inspect", "lease.acquire", "lease.renew"]}},
+        "actions": {"type": "array", "uniqueItems": true, "minItems": 1, "items": {"enum": ["resource.inspect", "lease.acquire", "lease.renew", "job.submit"]}},
         "projects": {"$ref": "#/definitions/names"},
         "principals": {"$ref": "#/definitions/ids"},
         "roles": {"$ref": "#/definitions/names"},

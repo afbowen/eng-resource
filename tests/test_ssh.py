@@ -8,8 +8,8 @@ from pathlib import Path
 from uuid import uuid4
 
 from eng_resource import Client
-from eng_resource.protocol import MAX_FRAME, ResourceError, frame
-from eng_resource.ssh import MAX_DIAGNOSTICS, SSHTransport, decode_frame
+from eng_resource.protocol import MAX_FRAME, ResourceError, decode_frame, frame
+from eng_resource.ssh import MAX_DIAGNOSTICS, SSHTransport
 from eng_resource.ssh_bridge import _relay
 from support import ADMIN_UID, Fixture, wire
 

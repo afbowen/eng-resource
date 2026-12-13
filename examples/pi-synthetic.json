@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "host_name": "pi-synthetic",
+  "projects": [{"name": "pi-synthetic", "phase": "validation"}],
+  "actors": [
+    {
+      "principal_id": "3f72a382-8c2d-4a46-8779-ed9d17a1b44e",
+      "uid": "daemon",
+      "kind": "human",
+      "projects": ["pi-synthetic"],
+      "roles": ["config_admin", "mode_admin", "recovery", "audit"]
+    },
+    {
+      "principal_id": "4cf4915a-dd20-4bb2-9d91-c903f4ee1c58",
+      "uid": 12345,
+      "kind": "automation",
+      "projects": ["pi-synthetic"],
+      "roles": ["test_runner", "audit"]
+    }
+  ],
+  "resources": [
+    {
+      "resource_id": "ac8384d6-b1df-41be-be24-bf3469f94684",
+      "name": "synthetic-python",
+      "kind": "simulated",
+      "steward": "pi-administrator",
+      "projects": ["pi-synthetic"],
+      "binding": {"fixture": "synthetic-python"},
+      "capabilities": [{"name": "run", "intents": ["test_execute"], "recovery": "operator"}]
+    }
+  ],
+  "rules": [
+    {
+      "rule_id": "synthetic-only",
+      "effect": "allow",
+      "actions": ["job.submit"],
+      "projects": ["pi-synthetic"],
+      "principals": ["4cf4915a-dd20-4bb2-9d91-c903f4ee1c58"],
+      "resources": ["ac8384d6-b1df-41be-be24-bf3469f94684"],
+      "capabilities": ["run"],
+      "intents": ["test_execute"],
+      "lease_modes": ["exclusive"],
+      "phases": ["validation"],
+      "modes": ["normal"],
+      "project_modes": ["normal"],
+      "max_ttl_seconds": 85,
+      "max_lease_seconds": 85,
+      "max_active_leases": 1
+    }
+  ]
+}

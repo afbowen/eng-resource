@@ -1,5 +1,6 @@
 """Typed SDK for use directly from existing Python utilities."""
 
+import base64
 from os import PathLike
 from typing import Iterable
 from uuid import UUID, uuid4
@@ -7,6 +8,7 @@ from uuid import UUID, uuid4
 from .models import AuditEvent, Claim, ConfigRevision, HostStatus, Intent, Lease, ModeRevision, OperatingMode, Page, Resource
 from .protocol import VERSION, ResourceError
 from .ssh import SSHTransport
+from .synthetic import DEFAULT_TIMEOUT, SyntheticJob
 from .transport import Transport, UnixTransport
 
 
@@ -104,6 +106,14 @@ class Client:
 
     def list_audit(self, *, after: str | None = None, limit: int = 50, host_wide: bool = False) -> Page[AuditEvent]:
         return self._list("audit.list", AuditEvent, after, limit, scope="host" if host_wide else "project")
+
+    def submit_synthetic(self, source: bytes, *, timeout_seconds: int = DEFAULT_TIMEOUT,
+                         operation_id: UUID | str | None = None) -> SyntheticJob:
+        params = {"source_b64": base64.b64encode(source).decode("ascii"), "timeout_seconds": timeout_seconds}
+        return SyntheticJob.from_wire(self._result("job.submit", params, mutation=True, operation_id=operation_id))
+
+    def get_job(self, job_id: str) -> SyntheticJob:
+        return SyntheticJob.from_wire(self._result("job.status", {"job_id": job_id}))
 
     def _list(self, method, model, after, limit, **params):
         params["limit"] = limit

@@ -122,6 +122,7 @@ Create implementation directories when their milestones need them.
 - [ADR 0001 — Host authority, persistence and transport](../adr/0001-host-authority.md)
 - [ADR 0002 — Job isolation and hardware access](../adr/0002-job-isolation.md)
 - [ADR 0003 — V0.1A cooperative recovery and access contracts](../adr/0003-cooperative-recovery.md)
+- [ADR 0004 — Bounded synthetic Python execution](../adr/0004-synthetic-python-profile.md)
 - [Resource, permission and lifecycle model](model.md)
 - [Threat model and enforcement boundaries](threat-model.md)
 - [SDK, CLI and wire API](interfaces.md)

@@ -9,7 +9,7 @@ import time
 from ipaddress import ip_address
 from pathlib import Path
 
-from .protocol import MAX_FRAME, ResourceError, bad, decode, fields, frame, name, whole
+from .protocol import MAX_FRAME, ResourceError, bad, decode, decode_frame, fields, frame, name, whole
 
 COMMAND = "erm-v1"
 MAX_DIAGNOSTICS = 8192
@@ -20,12 +20,6 @@ SSH_OPTIONS = (
     "-oGlobalKnownHostsFile=/dev/null", "-oStrictHostKeyChecking=yes", "-oUpdateHostKeys=no",
     "-oVerifyHostKeyDNS=no", "-oConnectTimeout=4",
 )
-
-
-def decode_frame(data):
-    if len(data) > MAX_FRAME or not data.endswith(b"\n") or data.count(b"\n") != 1:
-        raise bad("Expected one complete protocol frame.")
-    return decode(data[:-1])
 
 
 def _path(value, label):

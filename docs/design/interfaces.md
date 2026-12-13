@@ -17,7 +17,8 @@ raises a typed `ResourceError` carrying the same error, even for remote requests
 | Read permitted audit history | `erm audit list --after CURSOR` | `list_audit(after=cursor)` | V0.1A |
 | Target an enrolled host | `erm --host camera-lab --ssh-profiles FILE resource list` | `Client.for_host("camera-lab", FILE)` | SSH transport |
 | Request or review approval | `erm approval request --operation-file FILE`, `erm approval show APPROVAL`, `erm approval decide APPROVAL --approve --reason TEXT` | `request_approval(operation)`, `get_approval(id)`, `decide_approval(id, decision, reason)` | Deferred |
-| Submit or monitor a job | `erm job submit --spec-file FILE --require-enforcement`, `erm job status JOB`, `erm job artifacts JOB` | `submit_job(spec, operation_id)`, `get_job(id)`, `list_artifacts(id)` | V0.1C |
+| Submit or monitor synthetic Python | `erm job submit --source FILE --timeout 30`, `erm job status JOB` | `submit_synthetic(source, timeout_seconds=30, operation_id=...)`, `get_job(id)` | Synthetic profile |
+| Submit a job with hardware or workspace claims | `erm job submit --spec-file FILE --require-enforcement`, `erm job artifacts JOB` | `submit_job(spec, operation_id)`, `list_artifacts(id)` | Planned |
 | Interrupt an active job | `erm job stop JOB --approval APPROVAL` | `stop_job(id, approval_id, operation_id)` | V0.1C |
 
 Specify global options `--socket`, `--project` and `--json` before a subcommand.
@@ -148,9 +149,45 @@ activity on lost renewal or cancellation. Keep the hold when termination or
 cleanup is uncertain and follow the recovery procedure. V0.1C managed jobs
 move heartbeat responsibility to the host and support a detached client.
 
-## Remote review and managed test
+## Synthetic Python jobs
 
-A requesting agent submits a normalized operation, such as an acquisition or
+`job.submit` accepts `source_b64` containing up to 65,536 exact UTF-8 source
+bytes in canonical base64, and optional `timeout_seconds` from 1 to 60
+(default 30). It requires a caller-supplied mutation ID on the wire. The CLI
+and SDK can generate that ID, but callers that need to recover after an
+ambiguous submission should persist it before starting the request. The
+daemon checks the enrolled principal's standing grant for the registered
+`synthetic-python` resource with the `run` capability. The caller supplies
+neither a path on the host nor resource claims, command arguments or devices.
+
+The result of admission is the job ID, lease ID, profile, state and input
+SHA-256. The daemon submits the persisted job once and returns the original
+admission on replay. Use `job.status` with `job_id` to get current state and
+result. The job owner in its authenticated project can retrieve the result.
+Normal states are `starting`, `running`, `succeeded` and `failed`. A crash or
+unconfirmed cleanup yields `recovery_required` and retains the reservation
+until authorized recovery. Client lease renewal and release are rejected for
+a job-owned hold. The private runner validates the input again and the daemon
+checks the returned ID and digest before recording completion and release.
+
+The result object contains `outcome` (`completed`, `timed_out`,
+`output_limit`, or `sandbox_error`), integer `exit_status` only for a
+completed interpreter run, `elapsed_ms`, raw captured streams in
+`stdout_b64` and `stderr_b64`, and per-stream truncation flags. The SDK
+converts the streams to bytes. Captured data is untrusted. The launcher,
+interpreter startup and cleanup checks generate the outcome. A completed
+exit 0 yields `succeeded`. Other known outcomes yield `failed`. An
+unconfirmed outcome has no result. Each decoded stream is capped at
+65,536 bytes and the complete private runner reply at 256 KiB.
+
+`erm job submit` and `erm job status` use the ordinary CLI exit codes for
+the operation. A successful status query exits zero even if the test failed.
+Check the job state and result separately. Qualification and reproducible
+commands are in the [synthetic runbook](../synthetic-operations.md).
+
+## Proposed approval and hardware job extensions
+
+In this future workflow, a requesting agent submits a normalized operation, such as an acquisition or
 job submission. A separate human inspects the approval ID, exact scope and
 expiry, then approves or denies it. The requester submits the original
 operation with that approval reference. Resource availability is rechecked.
