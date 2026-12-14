@@ -304,6 +304,20 @@ class ServiceTests(unittest.TestCase):
 
 
 class ConfigTests(unittest.TestCase):
+    def test_resource_name_cannot_point_to_another_resource_id(self):
+        config = example()
+        owner = next(resource for resource in config["resources"] if resource["resource_id"][0] in "abcdef")
+        alias = owner["resource_id"]
+        other = next(resource for resource in config["resources"] if resource is not owner)
+        original = other["name"]
+        other["name"] = alias
+        with self.assertRaisesRegex(ResourceError, "match another resource"):
+            parse_config(config, ADMIN_UID)
+        other["name"] = original
+        owner["name"] = alias
+        parsed = parse_config(config, ADMIN_UID)
+        self.assertEqual(parsed.resource_names[alias]["resource_id"], alias)
+
     def test_validate_invalid_configs(self):
         def cyclic(config):
             config["resources"][1]["dependencies"] = [{"resource": CAMERA, "capability": "capture", "mode": "exclusive"}]

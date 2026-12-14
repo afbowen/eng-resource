@@ -23,6 +23,9 @@ security-relevant binding changes.
 
 ## Resource kinds and admission
 
+A resource name cannot equal a different resource's ID. A name equal to its own
+ID resolves to the same resource.
+
 Configuration supports discriminated kinds `usb`, `serial`, `can`, `camera`,
 `power_controller`, `instrument`, `development_directory`, `test_dataset` and
 `simulated`. Each kind validates only the selectors and capabilities understood

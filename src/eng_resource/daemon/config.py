@@ -53,6 +53,8 @@ def parse_config(document, daemon_uid):
     principal_ids = unique([actor["principal_id"] for actor in actors.values()], "principal ID")
     resources = _index((_resource(item, projects) for item in array(document["resources"], "resources", 0, 256)), "resource_id")
     resource_names = _index(resources.values(), "name")
+    if any(resource_names[ref]["resource_id"] != ref for ref in resources.keys() & resource_names.keys()):
+        raise bad("A resource name cannot match another resource's ID.")
     _validate_dependencies(resources)
     rules = _index((_rule(item, projects, principal_ids, resources) for item in array(document["rules"], "rules", 0, 256)), "rule_id")
     canonical = {
