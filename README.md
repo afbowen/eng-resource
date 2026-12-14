@@ -14,12 +14,15 @@ Run the offline regression suite on Linux as an unprivileged user.
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 ```
 
-The first usable release target is `v0.2.0`. Remote access, human approval
-execution, job execution, and enforced hardware isolation enter later milestones.
+The first usable release target is `v0.2.0`. The restricted SSH and synthetic
+execution increments extend the local foundation. Check the [roadmap](docs/roadmap.md)
+for qualification status. General approval workflows and hardware isolation
+remain later work.
 
 - [Architecture and repository layout](docs/design/architecture.md)
 - [SDK and CLI contract](docs/design/interfaces.md)
 - [Operations and recovery](docs/operations.md)
+- [Synthetic test runner qualification](docs/synthetic-operations.md)
 - [Requirements, milestones, and acceptance criteria](docs/roadmap.md)
 
 ## Continue from a fresh checkout

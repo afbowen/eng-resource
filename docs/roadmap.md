@@ -1,12 +1,13 @@
 # Requirements and release roadmap
 
-- **Branch** `feat/initial-resource-manager`
+- **Foundation branch** `feat/initial-resource-manager`
 - **First usable release** `v0.2.0`
 - **Current gate** V0.1A implementation review before V0.1B
 
-V0.1A, V0.1B, V0.1C and V0.2 are incremental milestones on this branch.
-Pause at each gate for review of the implementation, its test evidence, and
-any proposed change to the accepted design. V0.3 is a future SynEng integration
+Develop milestones on dedicated branches. Record dependencies on unmerged
+prerequisites in the PR and update against current `main` before merging.
+Each gate reviews implementation, evidence and changes to the accepted design.
+V0.3 is a future SynEng integration
 milestone outside this branch. The design review uses repository documents and
 read-only source inspection. Deployment, host permissions, system service
 installation, physical hardware and changes to existing projects require later
@@ -125,6 +126,14 @@ Acceptance evidence
 Pause for V0.1B review before V0.1C.
 
 ## V0.1C — Managed jobs and verified isolation
+
+The first increment is the synthetic-only [ADR 0004](adr/0004-synthetic-python-profile.md)
+profile. It depends on `feat/restricted-ssh-bridge` for the VPS entry point.
+Verify portable admission, result and recovery first, then the
+[installed VPS or lab service and ARM64 Pi path](synthetic-operations.md).
+Only then add assigned development workspaces and a separately reviewed P3
+profile. The broader managed-job criteria below still apply when those
+capabilities are implemented.
 
 Prototype and select the runner. Ship a reviewed profile for isolated arbitrary
 code inside assigned development/dataset directories and scoped device access

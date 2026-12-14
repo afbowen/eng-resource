@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from ..protocol import encode
 
-SCHEMA = 1
+SCHEMA = 2
 SQL = """
 BEGIN IMMEDIATE;
 CREATE TABLE host (
@@ -56,6 +56,13 @@ CREATE TABLE audit (
 );
 CREATE INDEX audit_project ON audit(project, sequence);
 """
+JOB_SQL = """
+CREATE TABLE jobs (
+    job_id TEXT PRIMARY KEY, lease_id TEXT NOT NULL UNIQUE REFERENCES leases(lease_id),
+    state TEXT NOT NULL, source_sha256 TEXT NOT NULL, source_b64 TEXT,
+    timeout_seconds INTEGER NOT NULL, result TEXT
+);
+"""
 
 
 @dataclass(frozen=True)
@@ -85,11 +92,14 @@ class Store:
             version = db.execute("PRAGMA user_version").fetchone()[0]
             if version == SCHEMA:
                 return
+            if version == 1:
+                db.executescript(f"BEGIN IMMEDIATE;\n{JOB_SQL}\nPRAGMA user_version = {SCHEMA};\nCOMMIT;")
+                return
             if version != 0 or db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone():
                 raise RuntimeError(f"Unsupported or unversioned database schema {version}")
             if config is None:
                 raise RuntimeError("A bootstrap configuration is required for a new state database")
-            db.executescript(SQL)
+            db.executescript(SQL + JOB_SQL)
             db.execute("INSERT INTO host VALUES (1, ?, ?, 1, 'normal', 1)", (str(uuid4()), encode(config.document)))
             db.executemany("INSERT INTO principals VALUES (?, ?)",
                            ((actor["principal_id"], uid) for uid, actor in config.actors.items()))

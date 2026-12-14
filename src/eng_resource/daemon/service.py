@@ -9,15 +9,16 @@ from uuid import uuid4
 
 from ..policy import denied, evaluate
 from ..protocol import MAX_FRAME, MAX_PAGE, VERSION, ResourceError, bad, check_request, choice, encode, fields, identifier, resource_ref, string, whole
-from . import inventory, leases
+from . import inventory, jobs, leases
 from .config import parse_config
 
 
 class Context:
-    def __init__(self, db, now, uid, request, daemon_uid):
+    def __init__(self, db, now, uid, request, daemon_uid, *, runner_enabled=False):
         self.db, self.now, self.uid = db, now, uid
         self.request = request
         self.daemon_uid = daemon_uid
+        self.runner_enabled = runner_enabled
         self.project = None
         self.audit_details = {}
         self.reload()
@@ -56,10 +57,13 @@ class Context:
 def _host_status(ctx, params):
     fields(params)
     host = ctx.host
+    capabilities = ["local_unix", "resource_registry", "resource_dependencies", "atomic_bundles",
+                    "cooperative_leases", "lease_recovery", "host_audit"]
+    if ctx.runner_enabled:
+        capabilities.append("synthetic_python_jobs")
     return {key: host[key] for key in ("host_id", "mode", "mode_revision", "config_revision")} | {
         "name": ctx.config.document["host_name"], "schema_versions": [VERSION],
-        "capabilities": ["local_unix", "resource_registry", "resource_dependencies", "atomic_bundles",
-                         "cooperative_leases", "lease_recovery", "host_audit"],
+        "capabilities": capabilities,
         "project": ctx.project, "project_phase": ctx.config.projects[ctx.project]["phase"] if ctx.project else None,
         "enforcement": "cooperative",
     }
@@ -204,6 +208,8 @@ METHODS = {
     "admin.apply": (_apply_config, True, "config_admin", False),
     "admin.mode.set": (_set_mode, True, "mode_admin", False),
     "audit.list": (_list_audit, False, "audit", False),
+    "job.submit": (jobs.submit, True, None, True),
+    "job.status": (jobs.status, False, None, True),
 }
 
 
@@ -217,13 +223,31 @@ def response(request_id, *, host_id=None, result=None, error=None):
 
 
 class Service:
-    def __init__(self, store, clock, daemon_uid):
+    def __init__(self, store, clock, daemon_uid, runner=None):
         self.store, self.clock, self.daemon_uid = store, clock, daemon_uid
+        self.runner = runner
 
-    def reconcile(self, *, startup=False):
+    def reconcile(self, *, startup=False, take_job=False):
         with self.store.transaction() as db:
             ctx = Context(db, self.clock.now(), None, {}, self.daemon_uid)
             leases.reap(ctx, startup=startup)
+            jobs.abandon(ctx, startup=startup)
+            if take_job and self.runner is not None:
+                return jobs.take(ctx)
+
+    def run_job(self, job):
+        with self.store.transaction() as db:
+            ctx = Context(db, self.clock.now(), None, {}, self.daemon_uid)
+            if not jobs.can_dispatch(ctx, job):
+                jobs.finish(ctx, job, None)
+                return
+        try:
+            result = self.runner.run(job)
+        except (OSError, ResourceError, RuntimeError):
+            result = None
+        with self.store.transaction() as db:
+            ctx = Context(db, self.clock.now(), None, {}, self.daemon_uid)
+            jobs.finish(ctx, job, result)
 
     def handle(self, uid, payload):
         request_id = None
@@ -233,7 +257,7 @@ class Service:
                 request_id = string(payload["request_id"], "request ID", 64)
             request = check_request(payload)
             with self.store.transaction() as db:
-                ctx = Context(db, self.clock.now(), uid, request, self.daemon_uid)
+                ctx = Context(db, self.clock.now(), uid, request, self.daemon_uid, runner_enabled=self.runner is not None)
                 host_id = ctx.host["host_id"]
                 leases.reap(ctx)
                 result = self._dispatch(ctx)
@@ -283,7 +307,7 @@ class Service:
         ctx.project = project
         method = request["method"]
         if method not in METHODS:
-            raise ResourceError("METHOD_UNAVAILABLE", "This operation is unavailable in V0.1A.")
+            raise ResourceError("METHOD_UNAVAILABLE", "This operation is unavailable on the daemon.")
         handler, mutation, role, requires_project = METHODS[method]
         if role is not None and role not in ctx.actor["roles"]:
             raise denied("The authenticated actor lacks the required host role.")

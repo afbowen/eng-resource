@@ -11,8 +11,8 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from .daemon.service import response
-from .protocol import MAX_FRAME, ResourceError, check_request, frame
-from .ssh import COMMAND, decode_frame
+from .protocol import MAX_FRAME, ResourceError, check_request, decode_frame, frame
+from .ssh import COMMAND
 from .transport import UnixTransport
 
 

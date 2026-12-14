@@ -142,15 +142,21 @@ def frame(value):
     return data
 
 
-def socket_frame(connection, timeout):
+def decode_frame(data):
+    if len(data) > MAX_FRAME or not data.endswith(b"\n") or data.count(b"\n") != 1:
+        raise bad("Expected one complete protocol frame.")
+    return decode(data[:-1])
+
+
+def socket_frame(connection, timeout, limit=MAX_FRAME):
     deadline = time.monotonic() + timeout
     raw = bytearray()
-    while len(raw) < MAX_FRAME:
+    while len(raw) < limit:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError("Frame receive deadline elapsed")
         connection.settimeout(remaining)
-        block = connection.recv(min(65536, MAX_FRAME - len(raw)))
+        block = connection.recv(min(65536, limit - len(raw)))
         if not block:
             if not raw:
                 raise EOFError

@@ -1,6 +1,7 @@
 """Command-line client for the engineering resource daemon."""
 
 import argparse
+import base64
 import json
 import sys
 from pathlib import Path
@@ -8,6 +9,7 @@ from pathlib import Path
 from .client import Client
 from .models import Intent, OperatingMode
 from .protocol import MAX_FRAME, VERSION, ResourceError, bad, decode
+from .synthetic import DEFAULT_TIMEOUT, MAX_SOURCE
 
 EXIT_CODES = {
     "INVALID_REQUEST": 2, "UNSUPPORTED_VERSION": 2, "METHOD_UNAVAILABLE": 2, "OPERATION_ID_REUSED": 2,
@@ -16,6 +18,7 @@ EXIT_CODES = {
     "RESOURCE_UNAVAILABLE": 4, "RESOURCE_NOT_FOUND": 4, "CAPABILITY_UNAVAILABLE": 4,
     "LEASE_NOT_FOUND": 4, "LEASE_STALE": 4, "REVISION_MISMATCH": 4, "RECOVERY_NOT_PENDING": 4,
     "CONFIG_CONFLICT": 4, "RECOVERY_EVIDENCE_REQUIRED": 4,
+    "JOB_NOT_FOUND": 4, "JOB_MANAGED_LEASE": 4,
 }
 
 
@@ -91,16 +94,22 @@ def _parser():
     log = _command(audit, "list", "audit.list")
     _pages(log)
     log.add_argument("--host-wide", action="store_const", dest="scope", const="host", default=argparse.SUPPRESS)
+
+    job = group.add_parser("job").add_subparsers(required=True)
+    submit = _command(job, "submit", "job.submit", mutation=True)
+    submit.add_argument("--source", dest="source_file", type=Path, required=True)
+    submit.add_argument("--timeout", dest="timeout_seconds", type=int, default=DEFAULT_TIMEOUT)
+    _command(job, "status", "job.status").add_argument("job_id")
     return parser
 
 
-def _read_file(filename):
+def _read_file(filename, limit=MAX_FRAME):
     try:
         with filename.open("rb") as source:
-            data = source.read(MAX_FRAME + 1)
+            data = source.read(limit + 1)
     except OSError as error:
         raise bad("Could not read the selected input file.") from error
-    if len(data) > MAX_FRAME:
+    if len(data) > limit:
         raise bad("The selected input file is too large.")
     return data
 
@@ -116,6 +125,8 @@ def _params(args):
         args["claims"] = claims
     if "config" in args:
         args["config"] = decode(_read_file(args["config"]))
+    if "source_file" in args:
+        args["source_b64"] = base64.b64encode(_read_file(args.pop("source_file"), MAX_SOURCE)).decode("ascii")
     if "evidence_file" in args:
         try:
             args["evidence"] = _read_file(args.pop("evidence_file")).decode("utf-8").strip()

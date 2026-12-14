@@ -29,6 +29,15 @@
         "require_enforcement": {"type": "boolean"}
       }
     },
+    "synthetic_submit": {
+      "type": "object",
+      "required": ["source_b64"],
+      "additionalProperties": false,
+      "properties": {
+        "source_b64": {"type": "string", "maxLength": 87384, "contentEncoding": "base64"},
+        "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 60}
+      }
+    },
     "request": {
       "type": "object",
       "required": ["schema_version", "request_id", "method", "params"],
@@ -41,12 +50,15 @@
         "operation_id": {"$ref": "#/definitions/id"},
         "params": {"type": "object"}
       },
-      "if": {"properties": {"method": {"enum": ["lease.acquire", "lease.renew", "lease.release", "recovery.resolve", "admin.apply", "admin.mode.set"]}}},
+      "if": {"properties": {"method": {"enum": ["lease.acquire", "lease.renew", "lease.release", "recovery.resolve", "admin.apply", "admin.mode.set", "job.submit"]}}},
       "then": {"required": ["operation_id"]},
       "else": {"not": {"required": ["operation_id"]}},
       "allOf": [{
         "if": {"properties": {"method": {"const": "lease.acquire"}}},
         "then": {"properties": {"params": {"$ref": "#/definitions/acquire"}}}
+      }, {
+        "if": {"properties": {"method": {"const": "job.submit"}}},
+        "then": {"properties": {"params": {"$ref": "#/definitions/synthetic_submit"}}}
       }]
     },
     "response": {

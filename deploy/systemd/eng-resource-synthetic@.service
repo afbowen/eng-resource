@@ -1,0 +1,34 @@
+[Unit]
+Description=Eng-resource synthetic Python execution
+CollectMode=inactive-or-failed
+
+[Service]
+Type=exec
+User=hil-worker
+Group=hil-worker
+ExecStart=/opt/eng-resource/venv/bin/python -I -m eng_resource.runner --daemon-user eng-resource --manifest /etc/eng-resource/synthetic-python.json
+StandardInput=socket
+StandardOutput=null
+StandardError=journal
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateDevices=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectSystem=strict
+RestrictSUIDSGID=yes
+Delegate=no
+CPUQuota=100%
+MemoryMax=256M
+MemorySwapMax=0
+TasksMax=32
+LimitFSIZE=1M
+LimitNOFILE=64
+LimitCORE=0
+RuntimeMaxSec=75s
+TimeoutStopSec=2s
+KillMode=control-group
+OOMPolicy=kill

@@ -1,0 +1,19 @@
+[Unit]
+Description=Eng-resource synthetic runner socket
+
+[Socket]
+ListenStream=/run/eng-resource-synthetic/runner.sock
+SocketUser=root
+SocketGroup=eng-resource
+DirectoryMode=0755
+SocketMode=0660
+Accept=yes
+MaxConnections=1
+Backlog=4
+TriggerLimitIntervalSec=0
+PollLimitIntervalSec=1s
+PollLimitBurst=16
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
