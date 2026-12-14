@@ -1,0 +1,74 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Engineering Resource Manager wire envelope version 1",
+  "oneOf": [{"$ref": "#/definitions/request"}, {"$ref": "#/definitions/response"}],
+  "definitions": {
+    "id": {"type": "string", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"},
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$"},
+    "intent": {"enum": ["inspect", "develop", "hardware_interact", "test_execute", "deploy"]},
+    "lease_mode": {"enum": ["shared", "exclusive"]},
+    "claim": {
+      "type": "object",
+      "required": ["resource", "capability", "mode"],
+      "additionalProperties": false,
+      "properties": {
+        "resource": {"anyOf": [{"$ref": "#/definitions/id"}, {"$ref": "#/definitions/name"}]},
+        "capability": {"$ref": "#/definitions/name"},
+        "mode": {"$ref": "#/definitions/lease_mode"}
+      }
+    },
+    "acquire": {
+      "type": "object",
+      "required": ["claims", "intent", "ttl_seconds"],
+      "additionalProperties": false,
+      "properties": {
+        "claims": {"type": "array", "minItems": 1, "maxItems": 64, "items": {"$ref": "#/definitions/claim"}},
+        "intent": {"$ref": "#/definitions/intent"},
+        "ttl_seconds": {"type": "integer", "minimum": 1, "maximum": 86400},
+        "purpose": {"type": "string", "minLength": 1, "maxLength": 256},
+        "require_enforcement": {"type": "boolean"}
+      }
+    },
+    "request": {
+      "type": "object",
+      "required": ["schema_version", "request_id", "method", "params"],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": {"type": "integer", "const": 1},
+        "request_id": {"type": "string", "minLength": 1, "maxLength": 64},
+        "method": {"$ref": "#/definitions/name"},
+        "project": {"$ref": "#/definitions/name"},
+        "operation_id": {"$ref": "#/definitions/id"},
+        "params": {"type": "object"}
+      },
+      "if": {"properties": {"method": {"enum": ["lease.acquire", "lease.renew", "lease.release", "recovery.resolve", "admin.apply", "admin.mode.set"]}}},
+      "then": {"required": ["operation_id"]},
+      "else": {"not": {"required": ["operation_id"]}},
+      "allOf": [{
+        "if": {"properties": {"method": {"const": "lease.acquire"}}},
+        "then": {"properties": {"params": {"$ref": "#/definitions/acquire"}}}
+      }]
+    },
+    "response": {
+      "type": "object",
+      "required": ["schema_version", "request_id"],
+      "properties": {
+        "schema_version": {"type": "integer", "const": 1},
+        "request_id": {"type": ["string", "null"]},
+        "host_id": {"$ref": "#/definitions/id"},
+        "result": {"type": "object"},
+        "error": {
+          "type": "object",
+          "required": ["code", "message", "retryable", "details"],
+          "properties": {
+            "code": {"type": "string"},
+            "message": {"type": "string"},
+            "retryable": {"type": "boolean"},
+            "details": {"type": "object"}
+          }
+        }
+      },
+      "oneOf": [{"required": ["result"]}, {"required": ["error"]}]
+    }
+  }
+}

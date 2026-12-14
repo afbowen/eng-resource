@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "host_name": "simulated-lab",
+  "projects": [{"name": "thermal-capture", "phase": "development"}],
+  "actors": [
+    {
+      "principal_id": "139a0829-5185-4af2-9bc4-a322151c5e6f",
+      "uid": "daemon",
+      "kind": "human",
+      "projects": ["thermal-capture"],
+      "roles": ["developer", "config_admin", "mode_admin", "maintenance", "recovery", "audit", "audit_global"]
+    }
+  ],
+  "resources": [
+    {
+      "resource_id": "34f1a144-4861-4b56-adb6-1a7f4fd4c88e",
+      "name": "sim-camera",
+      "kind": "simulated",
+      "steward": "thermal-capture",
+      "projects": ["thermal-capture"],
+      "binding": {"fixture": "camera"},
+      "capabilities": [{"name": "capture", "modes": ["shared", "exclusive"], "share_limit": 2, "recovery": "automatic"}],
+      "dependencies": [
+        {"resource": "be0323af-d2d8-41de-81a7-0b7110319581", "capability": "read", "mode": "shared"}
+      ]
+    },
+    {
+      "resource_id": "be0323af-d2d8-41de-81a7-0b7110319581",
+      "name": "sim-dataset",
+      "kind": "simulated",
+      "steward": "thermal-capture",
+      "projects": ["thermal-capture"],
+      "binding": {"fixture": "dataset"},
+      "capabilities": [{"name": "read", "modes": ["shared", "exclusive"], "share_limit": 4, "recovery": "automatic"}]
+    },
+    {
+      "resource_id": "fe3ad20f-09c8-42d8-a6cc-464b8f6a04ec",
+      "name": "sim-workspace",
+      "kind": "simulated",
+      "steward": "thermal-capture",
+      "projects": ["thermal-capture"],
+      "binding": {"fixture": "workspace"},
+      "capabilities": [{"name": "edit", "recovery": "owner_attested"}]
+    }
+  ],
+  "rules": [
+    {
+      "rule_id": "inventory",
+      "effect": "allow",
+      "actions": ["resource.inspect"],
+      "projects": ["thermal-capture"],
+      "roles": ["developer"]
+    },
+    {
+      "rule_id": "development-reservations",
+      "effect": "allow",
+      "actions": ["lease.acquire", "lease.renew"],
+      "projects": ["thermal-capture"],
+      "phases": ["development"],
+      "roles": ["developer"],
+      "intents": ["develop", "test_execute"],
+      "max_ttl_seconds": 120,
+      "max_lease_seconds": 600,
+      "max_active_leases": 8
+    }
+  ]
+}

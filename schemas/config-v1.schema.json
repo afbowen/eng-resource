@@ -1,0 +1,111 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Engineering Resource Manager host configuration version 1",
+  "type": "object",
+  "required": ["schema_version", "host_name", "projects", "actors", "resources", "rules"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "host_name": {"$ref": "#/definitions/name"},
+    "projects": {"type": "array", "minItems": 1, "maxItems": 256, "items": {"$ref": "#/definitions/project"}},
+    "actors": {"type": "array", "minItems": 1, "maxItems": 256, "items": {"$ref": "#/definitions/actor"}},
+    "resources": {"type": "array", "maxItems": 256, "items": {"$ref": "#/definitions/resource"}},
+    "rules": {"type": "array", "maxItems": 256, "items": {"$ref": "#/definitions/rule"}}
+  },
+  "definitions": {
+    "name": {"type": "string", "pattern": "^[a-z][a-z0-9_.-]{0,63}$"},
+    "id": {"type": "string", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"},
+    "names": {"type": "array", "uniqueItems": true, "minItems": 1, "maxItems": 256, "items": {"$ref": "#/definitions/name"}},
+    "ids": {"type": "array", "uniqueItems": true, "minItems": 1, "maxItems": 32, "items": {"$ref": "#/definitions/id"}},
+    "mode": {"enum": ["normal", "inspection_only", "maintenance"]},
+    "lease_mode": {"enum": ["exclusive", "shared"]},
+    "intent": {"enum": ["inspect", "develop", "hardware_interact", "test_execute", "deploy"]},
+    "project": {
+      "type": "object",
+      "required": ["name", "phase"],
+      "additionalProperties": false,
+      "properties": {"name": {"$ref": "#/definitions/name"}, "phase": {"$ref": "#/definitions/name"}, "mode": {"$ref": "#/definitions/mode"}}
+    },
+    "actor": {
+      "type": "object",
+      "required": ["principal_id", "uid", "kind", "projects", "roles"],
+      "additionalProperties": false,
+      "properties": {
+        "principal_id": {"$ref": "#/definitions/id"},
+        "uid": {"oneOf": [{"const": "daemon"}, {"type": "integer", "minimum": 0, "maximum": 4294967294}]},
+        "kind": {"enum": ["human", "automation"]},
+        "projects": {"$ref": "#/definitions/names"},
+        "roles": {"$ref": "#/definitions/names"}
+      }
+    },
+    "capability": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"$ref": "#/definitions/name"},
+        "intents": {"type": "array", "uniqueItems": true, "minItems": 1, "items": {"enum": ["develop", "hardware_interact", "test_execute", "deploy"]}},
+        "modes": {"type": "array", "uniqueItems": true, "minItems": 1, "items": {"$ref": "#/definitions/lease_mode"}},
+        "share_limit": {"type": "integer", "minimum": 1, "maximum": 256},
+        "recovery": {"enum": ["operator", "owner_attested", "automatic"]},
+        "allow_degraded": {"type": "boolean"}
+      }
+    },
+    "dependency": {
+      "type": "object",
+      "required": ["resource", "capability", "mode"],
+      "additionalProperties": false,
+      "properties": {"resource": {"$ref": "#/definitions/id"}, "capability": {"$ref": "#/definitions/name"}, "mode": {"$ref": "#/definitions/lease_mode"}}
+    },
+    "resource": {
+      "type": "object",
+      "required": ["resource_id", "name", "kind", "steward", "projects", "binding", "capabilities"],
+      "additionalProperties": false,
+      "properties": {
+        "resource_id": {"$ref": "#/definitions/id"},
+        "name": {"$ref": "#/definitions/name"},
+        "kind": {"enum": ["usb", "serial", "can", "camera", "power_controller", "instrument", "development_directory", "test_dataset", "simulated"]},
+        "steward": {"type": "string", "minLength": 1, "maxLength": 128},
+        "projects": {"$ref": "#/definitions/names"},
+        "binding": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 512}},
+        "capabilities": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/definitions/capability"}},
+        "administrative_state": {"enum": ["enabled", "disabled", "retired"]},
+        "observation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "presence": {"enum": ["present", "absent", "unknown"]},
+            "state": {"enum": ["ready", "degraded", "faulted", "unknown"]},
+            "max_age_seconds": {"type": "integer", "minimum": 1, "maximum": 86400},
+            "report_id": {"$ref": "#/definitions/id"}
+          }
+        },
+        "conflict_groups": {"anyOf": [{"$ref": "#/definitions/names"}, {"const": []}]},
+        "dependencies": {"type": "array", "maxItems": 64, "items": {"$ref": "#/definitions/dependency"}}
+      }
+    },
+    "rule": {
+      "type": "object",
+      "required": ["rule_id", "effect", "actions"],
+      "additionalProperties": false,
+      "properties": {
+        "rule_id": {"$ref": "#/definitions/name"},
+        "effect": {"enum": ["allow", "require_approval", "deny"]},
+        "actions": {"type": "array", "uniqueItems": true, "minItems": 1, "items": {"enum": ["resource.inspect", "lease.acquire", "lease.renew"]}},
+        "projects": {"$ref": "#/definitions/names"},
+        "principals": {"$ref": "#/definitions/ids"},
+        "roles": {"$ref": "#/definitions/names"},
+        "resources": {"$ref": "#/definitions/ids"},
+        "capabilities": {"$ref": "#/definitions/names"},
+        "intents": {"type": "array", "uniqueItems": true, "minItems": 1, "items": {"$ref": "#/definitions/intent"}},
+        "phases": {"$ref": "#/definitions/names"},
+        "modes": {"type": "array", "uniqueItems": true, "minItems": 1, "items": {"$ref": "#/definitions/mode"}},
+        "project_modes": {"type": "array", "uniqueItems": true, "minItems": 1, "items": {"$ref": "#/definitions/mode"}},
+        "lease_modes": {"type": "array", "uniqueItems": true, "minItems": 1, "items": {"$ref": "#/definitions/lease_mode"}},
+        "max_ttl_seconds": {"type": "integer", "minimum": 1, "maximum": 86400},
+        "max_lease_seconds": {"type": "integer", "minimum": 1, "maximum": 604800},
+        "max_active_leases": {"type": "integer", "minimum": 1, "maximum": 256}
+      }
+    }
+  }
+}
