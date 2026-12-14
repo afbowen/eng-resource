@@ -25,13 +25,13 @@ authorization changes require explicit review at the affected milestone.
 | ER-03 | Atomic single-host reservation sets, exclusive and compatible shared modes, leases, renewals, conflicts, and safe recovery across daemon restart. | V0.1A |
 | ER-04 | Trusted project identity and policy, human-controlled mode, and distinct inspection, development, hardware, test and deployment intents. | V0.1A local, V0.1B remote |
 | ER-05 | Versioned machine-readable requests, results and errors, plus durable audit evidence for decisions and state changes. | V0.1A base, V0.1C job audit |
-| ER-06 | Authenticated remote operation with a restricted SSH path and independent human approvals. | V0.1B |
+| ER-06 | Authenticated remote operation with a restricted SSH path. The first synthetic profile uses a recorded standing grant. General approval workflows are deferred. | V0.1B and synthetic job qualification |
 | ER-07 | Supervised unprivileged jobs, verified isolation for advertised profiles, and explicitly authorized controlled interruption. | V0.1C |
 | ER-08 | Codex and existing test integration, installation/uninstallation documentation and offline/test evidence. | V0.1A local workflow, V0.2 release |
 | ER-09 | P3 acceptance followed by Autonomy Tower concurrency validation. | V0.2 |
 | ER-10 | Extension points for future external orchestration and SynEng. | V0.2 contract review, V0.3 integration outside this branch |
 | ER-11 | Remote development workspace scopes for code synchronization, edits, builds and execution. | V0.1A registry and policy shape, remote functionality after V0.1A |
-| ER-12 | Human operation grants or bounded sessions with expiry and revocation. | V0.1A approval-required decisions, review flows from V0.1B |
+| ER-12 | Human operation grants or bounded sessions with expiry and revocation. | V0.1A approval-required decisions. General review flows are deferred. |
 | ER-13 | Reassignment fencing for stale holders. | V0.1A revision checks and conservative recovery, OS and broker enforcement from V0.1C |
 | ER-14 | Low-overhead Python test and Codex entry points without reliance on SynEng or a collection of execution prefixes. | V0.1A local CLI/SDK, V0.2 workflow validation |
 

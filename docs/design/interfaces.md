@@ -193,8 +193,8 @@ the current typed CLI/SDK and host-side access checks.
 ## Codex execution rules
 
 Use the same local CLI or SDK from project workspaces as soon as V0.1A is
-available. V0.1B makes remote review available without depending on Codex's
-approval UI. Codex decides whether a local process may run outside its sandbox.
+available. The SSH transport supports scoped remote requests. Codex decides
+whether a local process may run outside its sandbox.
 The host daemon independently decides whether the authenticated principal may
 perform a resource operation. [Codex rules](https://developers.openai.com/codex/rules)
 

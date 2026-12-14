@@ -91,9 +91,8 @@ constraints, matching rules and resource limits. Default to `deny`. A matching
 explicit prohibition takes precedence over `require_approval`, and
 `require_approval` takes precedence over `allow`. Apply all matching limits
 conservatively. A grant cannot override an explicit prohibition, a mode gate,
-unsafe operational state, or a conflict. Rules can require approval in V0.1A,
-which returns a denial with a machine-readable explanation until V0.1B supports
-reviewing requests. Host-owned project phase is a policy selector alongside
+unsafe operational state, or a conflict. Rules that require approval return a
+machine-readable denial while the general approval workflow is deferred. Host-owned project phase is a policy selector alongside
 actor, resource, action, intent, capability, access mode and operating mode.
 Inspection reads metadata. A reservable capability declares its permitted
 intents separately from the project policy.
