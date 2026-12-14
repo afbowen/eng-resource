@@ -5,7 +5,8 @@ import stat
 import struct
 from pathlib import Path
 
-from .protocol import bad, fields, frame, socket_frame
+from . import p3
+from .protocol import MAX_FRAME, bad, fields, frame, socket_frame
 from .synthetic import RUNNER_REPLY_LIMIT, SyntheticResult, boot_time_ns
 
 PEERCRED = struct.Struct("3i")
@@ -35,20 +36,39 @@ class UnixSyntheticRunner:
 
     def run(self, job):
         request = {key: job[key] for key in ("job_id", "source_sha256", "source_b64", "timeout_seconds", "dispatch_before_ns")}
-        if boot_time_ns() >= request["dispatch_before_ns"]:
-            raise RuntimeError("The admitted dispatch window expired before contacting the runner.")
-        try:
-            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
-                connection.settimeout(4)
-                connection.connect(str(protected_socket(self.path)))
-                if peer_uid(connection) != 0:
-                    raise RuntimeError("The runner listener has an unexpected identity.")
-                connection.sendall(frame(request))
-                connection.shutdown(socket.SHUT_WR)
-                reply = socket_frame(connection, job["timeout_seconds"] + 12, RUNNER_REPLY_LIMIT)
-        except EOFError as error:
-            raise RuntimeError("The synthetic runner disconnected before confirming cleanup.") from error
+        reply = _exchange(self.path, request, job["timeout_seconds"] + 12, RUNNER_REPLY_LIMIT)
         fields(reply, ("job_id", "source_sha256", "result"))
         if reply["job_id"] != job["job_id"] or reply["source_sha256"] != job["source_sha256"]:
             raise bad("The synthetic runner reply does not match the admitted job.")
         return SyntheticResult.from_wire(reply["result"])
+
+
+class UnixP3Runner:
+    def __init__(self, path):
+        self.path = protected_socket(path)
+
+    def run(self, job):
+        request = {key: job[key] for key in ("job_id", "spec", "dispatch_before_ns")}
+        reply = _exchange(self.path, request, p3.TIMEOUT + 12, MAX_FRAME)
+        fields(reply, ("job_id", "spec_sha256", "worker_unit", "artifact_b64"))
+        if reply["job_id"] != job["job_id"] or reply["spec_sha256"] != job["input_sha256"]:
+            raise bad("The P3 runner reply does not match the admitted job.")
+        result = p3.decode_artifact(reply["artifact_b64"])
+        p3.wait_for_worker_drain(reply["worker_unit"])
+        return result
+
+
+def _exchange(path, request, timeout, reply_limit):
+    if boot_time_ns() >= request["dispatch_before_ns"]:
+        raise RuntimeError("The admitted dispatch window expired before contacting the runner.")
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+            connection.settimeout(4)
+            connection.connect(str(protected_socket(path)))
+            if peer_uid(connection) != 0:
+                raise RuntimeError("The runner listener has an unexpected identity.")
+            connection.sendall(frame(request))
+            connection.shutdown(socket.SHUT_WR)
+            return socket_frame(connection, timeout, reply_limit)
+    except EOFError as error:
+        raise RuntimeError("The runner disconnected before confirming cleanup.") from error

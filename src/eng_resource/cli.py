@@ -3,9 +3,12 @@
 import argparse
 import base64
 import json
+import os
 import sys
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
+from . import p3
 from .client import Client
 from .models import Intent, OperatingMode
 from .protocol import MAX_FRAME, VERSION, ResourceError, bad, decode
@@ -18,7 +21,7 @@ EXIT_CODES = {
     "RESOURCE_UNAVAILABLE": 4, "RESOURCE_NOT_FOUND": 4, "CAPABILITY_UNAVAILABLE": 4,
     "LEASE_NOT_FOUND": 4, "LEASE_STALE": 4, "REVISION_MISMATCH": 4, "RECOVERY_NOT_PENDING": 4,
     "CONFIG_CONFLICT": 4, "RECOVERY_EVIDENCE_REQUIRED": 4,
-    "JOB_NOT_FOUND": 4, "JOB_MANAGED_LEASE": 4,
+    "JOB_NOT_FOUND": 4, "JOB_MANAGED_LEASE": 4, "ARTIFACT_NOT_FOUND": 4,
 }
 
 
@@ -100,6 +103,10 @@ def _parser():
     submit.add_argument("--source", dest="source_file", type=Path, required=True)
     submit.add_argument("--timeout", dest="timeout_seconds", type=int, default=DEFAULT_TIMEOUT)
     _command(job, "status", "job.status").add_argument("job_id")
+    _command(job, "p3-submit", "job.p3-submit", mutation=True).add_argument("resource")
+    artifact = _command(job, "artifact", "job.artifact")
+    artifact.add_argument("job_id")
+    artifact.add_argument("--output", type=Path, required=True)
     return parser
 
 
@@ -135,6 +142,19 @@ def _params(args):
     return args
 
 
+def _save_artifact(output, result):
+    metadata, raw = p3.verified_artifact(result)
+    try:
+        with NamedTemporaryFile(dir=output.parent) as temporary:
+            temporary.write(raw)
+            temporary.flush()
+            os.fsync(temporary.fileno())
+            os.link(temporary.name, output)
+    except OSError as error:
+        raise bad("Could not save the P3 artifact to a new local output file.") from error
+    return metadata
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     json_output = "--json" in argv
@@ -150,7 +170,10 @@ def main(argv=None):
         method = args.pop("method")
         mutation = args.pop("mutation")
         operation_id = args.pop("operation_id", None)
+        output = args.pop("output", None)
         reply = client.request(method, _params(args), mutation=mutation, operation_id=operation_id)
+        if output is not None and "result" in reply:
+            reply["result"] = _save_artifact(output, reply["result"])
     except ResourceError as error:
         reply = {"schema_version": VERSION, "request_id": None, "error": error.as_dict()}
     if json_output:

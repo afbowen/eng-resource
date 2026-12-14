@@ -7,6 +7,7 @@ import sqlite3
 from hashlib import sha256
 from uuid import uuid4
 
+from .. import p3
 from ..policy import denied, evaluate
 from ..protocol import MAX_FRAME, MAX_PAGE, VERSION, ResourceError, bad, check_request, choice, encode, fields, identifier, resource_ref, string, whole
 from . import inventory, jobs, leases
@@ -14,11 +15,12 @@ from .config import parse_config
 
 
 class Context:
-    def __init__(self, db, now, uid, request, daemon_uid, *, runner_enabled=False):
+    def __init__(self, db, now, uid, request, daemon_uid, *, runner_enabled=False, p3_enabled=False):
         self.db, self.now, self.uid = db, now, uid
         self.request = request
         self.daemon_uid = daemon_uid
         self.runner_enabled = runner_enabled
+        self.p3_enabled = p3_enabled
         self.project = None
         self.audit_details = {}
         self.reload()
@@ -61,6 +63,8 @@ def _host_status(ctx, params):
                     "cooperative_leases", "lease_recovery", "host_audit"]
     if ctx.runner_enabled:
         capabilities.append("synthetic_python_jobs")
+    if ctx.p3_enabled:
+        capabilities.append("p3_validation")
     return {key: host[key] for key in ("host_id", "mode", "mode_revision", "config_revision")} | {
         "name": ctx.config.document["host_name"], "schema_versions": [VERSION],
         "capabilities": capabilities,
@@ -210,6 +214,8 @@ METHODS = {
     "audit.list": (_list_audit, False, "audit", False),
     "job.submit": (jobs.submit, True, None, True),
     "job.status": (jobs.status, False, None, True),
+    "job.p3-submit": (jobs.submit_p3, True, None, True),
+    "job.artifact": (jobs.artifact, False, None, True),
 }
 
 
@@ -223,30 +229,36 @@ def response(request_id, *, host_id=None, result=None, error=None):
 
 
 class Service:
-    def __init__(self, store, clock, daemon_uid, runner=None):
+    def __init__(self, store, clock, daemon_uid, runner=None, p3_runner=None):
         self.store, self.clock, self.daemon_uid = store, clock, daemon_uid
         self.runner = runner
+        self.p3_runner = p3_runner
+
+    def _context(self, db, uid=None, request=None):
+        return Context(db, self.clock.now(), uid, request or {}, self.daemon_uid,
+                       runner_enabled=self.runner is not None, p3_enabled=self.p3_runner is not None)
 
     def reconcile(self, *, startup=False, take_job=False):
         with self.store.transaction() as db:
-            ctx = Context(db, self.clock.now(), None, {}, self.daemon_uid)
+            ctx = self._context(db)
             leases.reap(ctx, startup=startup)
             jobs.abandon(ctx, startup=startup)
-            if take_job and self.runner is not None:
+            if take_job and (self.runner is not None or self.p3_runner is not None):
                 return jobs.take(ctx)
 
     def run_job(self, job):
         with self.store.transaction() as db:
-            ctx = Context(db, self.clock.now(), None, {}, self.daemon_uid)
+            ctx = self._context(db)
             if not jobs.can_dispatch(ctx, job):
                 jobs.finish(ctx, job, None)
                 return
         try:
-            result = self.runner.run(job)
+            runner = self.p3_runner if job["profile"] == p3.PROFILE else self.runner
+            result = runner.run(job) if runner is not None else None
         except (OSError, ResourceError, RuntimeError):
             result = None
         with self.store.transaction() as db:
-            ctx = Context(db, self.clock.now(), None, {}, self.daemon_uid)
+            ctx = self._context(db)
             jobs.finish(ctx, job, result)
 
     def handle(self, uid, payload):
@@ -257,7 +269,7 @@ class Service:
                 request_id = string(payload["request_id"], "request ID", 64)
             request = check_request(payload)
             with self.store.transaction() as db:
-                ctx = Context(db, self.clock.now(), uid, request, self.daemon_uid, runner_enabled=self.runner is not None)
+                ctx = self._context(db, uid, request)
                 host_id = ctx.host["host_id"]
                 leases.reap(ctx)
                 result = self._dispatch(ctx)

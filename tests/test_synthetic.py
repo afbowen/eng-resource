@@ -123,11 +123,25 @@ class SyntheticJobTests(unittest.TestCase):
     def test_schema_one_state_is_preserved_by_job_schema_migration(self):
         status = self.fixture.admin.host_status()
         with sqlite3.connect(self.fixture.store.path) as db:
+            db.execute("DROP TABLE job_artifacts")
             db.execute("DROP TABLE jobs")
             db.execute("PRAGMA user_version = 1")
         self.fixture.store.initialize(None, self.fixture.clock.now())
         self.assertEqual(self.fixture.admin.host_status(), status)
         self.assertEqual(self.operator.submit_synthetic(b"pass").state, "starting")
+
+    def test_schema_two_synthetic_results_survive_p3_migration(self):
+        submitted = self.operator.submit_synthetic(b"pass")
+        self.service.run_job(self.service.reconcile(take_job=True))
+        completed = self.operator.get_job(submitted.job_id)
+        with sqlite3.connect(self.fixture.store.path) as db:
+            db.execute("DROP TABLE job_artifacts")
+            db.execute("ALTER TABLE jobs DROP COLUMN spec")
+            db.execute("ALTER TABLE jobs DROP COLUMN profile")
+            db.execute("ALTER TABLE jobs RENAME COLUMN input_sha256 TO source_sha256")
+            db.execute("PRAGMA user_version = 2")
+        self.fixture.store.initialize(None, self.fixture.clock.now())
+        self.assertEqual(self.operator.get_job(submitted.job_id), completed)
 
     def test_exact_source_and_result_budgets(self):
         maximum = base64.b64encode(b"#" * MAX_SOURCE).decode()

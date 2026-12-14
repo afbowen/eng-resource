@@ -1,0 +1,16 @@
+[Unit]
+Description=Eng-resource P3 worker socket
+
+[Socket]
+ListenStream=/run/eng-resource-p3/runner.sock
+SocketUser=root
+SocketGroup=eng-resource
+DirectoryMode=0755
+SocketMode=0660
+Accept=yes
+MaxConnections=1
+Backlog=2
+TriggerLimitIntervalSec=0
+PollLimitIntervalSec=1s
+PollLimitBurst=8
+RemoveOnStop=yes

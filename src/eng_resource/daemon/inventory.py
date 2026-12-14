@@ -1,10 +1,18 @@
 """Resource views and host-managed registry revisions."""
 
+from .. import p3
 from ..protocol import ResourceError, encode
 from .config import domains
 
 
 def observation(ctx, resource, meta):
+    binding = resource["binding"]
+    if (ctx.p3_enabled and resource["kind"] == "usb" and binding.get("vendor_id") == "3474"
+            and binding.get("product_id") == "45a2" and "usb_path" in binding
+            and p3.USB_PORT.fullmatch(binding["usb_path"])):
+        up = p3.present(binding)
+        return ("present", "ready", ctx.now.time(), "host_usb") if up else (
+            "absent", "unknown", ctx.now.time(), "host_usb")
     state = resource["observation"]
     age_limit = state.get("max_age_seconds")
     stale = age_limit is not None and (

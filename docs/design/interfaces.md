@@ -18,6 +18,7 @@ raises a typed `ResourceError` carrying the same error, even for remote requests
 | Target an enrolled host | `erm --host camera-lab --ssh-profiles FILE resource list` | `Client.for_host("camera-lab", FILE)` | SSH transport |
 | Request or review approval | `erm approval request --operation-file FILE`, `erm approval show APPROVAL`, `erm approval decide APPROVAL --approve --reason TEXT` | `request_approval(operation)`, `get_approval(id)`, `decide_approval(id, decision, reason)` | Deferred |
 | Submit or monitor synthetic Python | `erm job submit --source FILE --timeout 30`, `erm job status JOB` | `submit_synthetic(source, timeout_seconds=30, operation_id=...)`, `get_job(id)` | Synthetic profile |
+| Validate a registered P3 and fetch one capture | `erm job p3-submit RESOURCE`, `erm job artifact JOB --output NEW.npz` | `submit_p3(ref, operation_id=...)`, `get_p3_job(id)`, `get_p3_artifact(id)` | P3 candidate |
 | Submit a job with hardware or workspace claims | `erm job submit --spec-file FILE --require-enforcement`, `erm job artifacts JOB` | `submit_job(spec, operation_id)`, `list_artifacts(id)` | Planned |
 | Interrupt an active job | `erm job stop JOB --approval APPROVAL` | `stop_job(id, approval_id, operation_id)` | V0.1C |
 
@@ -259,3 +260,28 @@ connection. Check project directory, environment, SSH configuration overrides,
 helper replacement and compound commands. If the path or scope cannot be proven
 with the available execution controls, keep the launcher subject to prompts.
 Install no Codex rules during design review. [Codex rules](https://developers.openai.com/codex/rules)
+
+
+## P3 validation jobs
+
+`job.p3-submit` accepts one enrolled USB resource name or ID and a normal
+mutation UUID. The host requires the P3 worker socket, a ready enrolled
+binding and an authorized exclusive `capture` claim under its `job.submit`
+policy. The profile requests HIGH and captures one native frame in a fixed
+worker with a 30-second execution budget. The request accepts no program,
+USB path, transfer, custom gain, output destination or workspace input.
+
+Job status has `profile: "p3-validation"`, `spec_sha256`, job and lease IDs,
+and state. Successful status contains an artifact file name, type, SHA-256
+and length. Use `job.artifact` for one authenticated download. The owner
+and project must match the job. The wire result includes the canonical
+base64 bytes, within the existing 1 MiB frame; the binary is at most 640 KiB.
+The CLI verifies the digest and saves to a new path with private ownership
+and mode. The SDK returns the verified metadata and bytes. The host retains
+the latest eight captures and reports `ARTIFACT_NOT_FOUND` after expiry.
+The capture is a native thermal-capture NPZ with original wire bytes and
+radiometric counts. HIGH-gain conversion remains provisional.
+
+An uncertain capture or cleanup requires operator recovery. A reconnect
+does not change the identity of an admitted device. See the
+[P3 qualification procedure](../p3-validation.md).
