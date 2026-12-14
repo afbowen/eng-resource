@@ -6,12 +6,18 @@ import re
 import secrets
 import sys
 from http import HTTPStatus
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib import import_module
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from ..client import Client
 from ..protocol import ResourceError, identifier, name
+from .google_login import (
+    CALLBACK, LOGIN, LOGIN_COOKIE, LOGIN_SECONDS, LOGOUT, SESSION_COOKIE, SESSION_SECONDS,
+    SIGN_IN, SIGN_OUT, SIGNED_IN, GoogleConfig, GoogleLogin, UnknownSubject,
+)
 from .monitor import Monitor
 
 STATIC = Path(__file__).with_name("static")
@@ -21,11 +27,14 @@ CONTENT_TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascri
 
 
 class BrowserServer(ThreadingHTTPServer):
-    def __init__(self, port, monitors, token, static=STATIC):
+    def __init__(self, port, monitors, token, static=STATIC, *, google=None):
+        if (token is None) == (google is None):
+            raise ValueError("Choose exactly one browser sign-in mode.")
         super().__init__(("127.0.0.1", port), BrowserHandler)
         self.monitors = monitors
         self.token = token
         self.static = static
+        self.google = google
 
     def get_request(self):
         connection, address = super().get_request()
@@ -40,7 +49,7 @@ class BrowserHandler(BaseHTTPRequestHandler):
         # The console prints the launch URL. Request paths can contain private identifiers.
         return
 
-    def _send(self, status, body, content_type):
+    def _send(self, status, body, content_type, headers=()):
         self.send_response(status)
         self.send_header("Content-Type", f"{content_type}; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -49,44 +58,116 @@ class BrowserHandler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy",
                          "default-src 'none'; script-src 'self'; style-src 'self'; "
-                         "connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'")
+                         "connect-src 'self'; img-src 'self' data:; base-uri 'none'; "
+                         "frame-ancestors 'none'; form-action 'self'")
+        for key, value in headers:
+            self.send_header(key, value)
         self.end_headers()
         self.wfile.write(body)
 
     def _json(self, status, value):
         self._send(status, json.dumps(value, ensure_ascii=True).encode("ascii"), "application/json")
 
-    def do_GET(self):
+    def _request_url(self):
         hosts = self.headers.get_all("Host", [])
-        if len(hosts) != 1 or not LOOPBACK_HOST.fullmatch(hosts[0]):
-            self._json(HTTPStatus.FORBIDDEN, {"message": "Open the UI using a loopback address."})
-            return
-
+        google = self.server.google
+        host_allowed = hosts == [google.config.host] if google else len(hosts) == 1 and LOOPBACK_HOST.fullmatch(hosts[0])
+        if not host_allowed:
+            self._json(HTTPStatus.FORBIDDEN, {"message": "Open the UI using the configured browser address."})
+            return None
         try:
             url = urlsplit(self.path)
+            if url.scheme or url.netloc:
+                raise ValueError
         except ValueError:
             self._json(HTTPStatus.BAD_REQUEST, {"message": "Invalid request URL."})
+            return None
+        if google:
+            origins = self.headers.get_all("Origin", [])
+            callback = self.command == "GET" and url.path == CALLBACK
+            if origins not in ([], [google.config.origin]) or (not callback and "cross-site" in self.headers.get_all("Sec-Fetch-Site", [])):
+                self._json(HTTPStatus.FORBIDDEN, {"message": "The browser origin is not permitted."})
+                return None
+        return url
+
+    def do_GET(self):
+        url = self._request_url()
+        if url is None:
             return
-        if not url.scheme and not url.netloc:
-            if url.path.startswith("/api/"):
-                self._api(url)
+        google = self.server.google
+        if google and self._private_page(google, url):
+            return
+        if url.path.startswith("/api/"):
+            self._api(url)
+            return
+        if url.path == "/" or url.path in ASSETS:
+            file = self.server.static / ("index.html" if url.path == "/" else url.path[1:])
+            try:
+                body = file.read_bytes()
+            except FileNotFoundError:
+                pass
+            else:
+                self._send(HTTPStatus.OK, body, CONTENT_TYPES[file.suffix])
                 return
-            if url.path == "/" or url.path in ASSETS:
-                file = self.server.static / ("index.html" if url.path == "/" else url.path[1:])
-                try:
-                    body = file.read_bytes()
-                except FileNotFoundError:
-                    pass
-                else:
-                    self._send(HTTPStatus.OK, body, CONTENT_TYPES[file.suffix])
-                    return
         self._json(HTTPStatus.NOT_FOUND, {"message": "No page matches this URL."})
 
+    def _cookie(self, name):
+        headers = self.headers.get_all("Cookie", [])
+        if len(headers) != 1:
+            return ""
+        try:
+            cookie = SimpleCookie(headers[0]).get(name)
+        except CookieError:
+            return ""
+        return cookie.value if cookie else ""
+
+    @staticmethod
+    def _secure_cookie(name, value, max_age):
+        cookie = SimpleCookie()
+        cookie[name] = value
+        cookie[name].update({"max-age": max_age, "path": "/", "secure": True, "httponly": True, "samesite": "Lax"})
+        return "Set-Cookie", cookie[name].OutputString()
+
+    def _private_page(self, google, url):
+        if url.path == LOGIN:
+            handle, location = google.begin(self._cookie(LOGIN_COOKIE))
+            self._send(303, b"", "text/html", [
+                ("Location", location), self._secure_cookie(LOGIN_COOKIE, handle, LOGIN_SECONDS),
+            ])
+        elif url.path == CALLBACK:
+            try:
+                query = parse_qs(url.query, max_num_fields=12)
+                (state,) = query["state"]
+                (code,) = query["code"]
+                token = google.complete(self._cookie(LOGIN_COOKIE), state, code)
+            except UnknownSubject as error:
+                self._send(403, f"<p>Account not authorized. Google subject <code>{error.subject}</code></p>".encode(), "text/html")
+            except (KeyError, ValueError):
+                self._send(400, b"<p>Sign-in failed. <a href='/'>Start again</a>.</p>", "text/html")
+            else:
+                self._send(200, SIGNED_IN.encode(), "text/html", [
+                    self._secure_cookie(SESSION_COOKIE, token, SESSION_SECONDS),
+                    self._secure_cookie(LOGIN_COOKIE, "", 0),
+                ])
+        elif url.path == LOGOUT:
+            self._send(200, SIGN_OUT.encode(), "text/html")
+        elif url.path == "/" and not google.session(self._cookie(SESSION_COOKIE)):
+            self._send(200, SIGN_IN.encode(), "text/html")
+        else:
+            return False
+        return True
+
     def _api(self, url):
-        expected = f"Bearer {self.server.token}".encode("ascii")
-        provided = self.headers.get("Authorization", "").encode("latin-1")
-        if not secrets.compare_digest(provided, expected):
-            self._json(HTTPStatus.UNAUTHORIZED, {"message": "Open the session URL printed by erm-web."})
+        google = self.server.google
+        if google:
+            authenticated = google.session(self._cookie(SESSION_COOKIE)) is not None
+        else:
+            expected = f"Bearer {self.server.token}".encode("ascii")
+            provided = self.headers.get("Authorization", "").encode("latin-1")
+            authenticated = secrets.compare_digest(provided, expected)
+        if not authenticated:
+            message = "Open the UI URL and sign in." if google else "Open the session URL printed by erm-web."
+            self._json(HTTPStatus.UNAUTHORIZED, {"message": message})
             return
         if url.path == "/api/snapshot":
             self._json(HTTPStatus.OK, {"hosts": [monitor.view for monitor in self.server.monitors.values()]})
@@ -120,7 +201,24 @@ class BrowserHandler(BaseHTTPRequestHandler):
     def _read_only(self):
         self._json(HTTPStatus.METHOD_NOT_ALLOWED, {"message": "This UI supports read-only inspection."})
 
-    do_POST = do_PUT = do_PATCH = do_DELETE = _read_only
+    def do_POST(self):
+        google = self.server.google
+        if not google:
+            self._read_only()
+            return
+        url = self._request_url()
+        if url is None:
+            return
+        if url.path != LOGOUT:
+            self._read_only()
+            return
+        if self.headers.get_all("Origin", []) != [google.config.origin]:
+            self._json(HTTPStatus.FORBIDDEN, {"message": "Same-origin logout required."})
+            return
+        google.logout(self._cookie(SESSION_COOKIE))
+        self._send(303, b"", "text/html", [("Location", "/"), self._secure_cookie(SESSION_COOKIE, "", 0)])
+
+    do_PUT = do_PATCH = do_DELETE = _read_only
 
 
 def _parser():
@@ -132,6 +230,7 @@ def _parser():
     parser.add_argument("--project", help="Select an authorized project. Defaults to daemon inference.")
     parser.add_argument("--port", type=int, default=8765, help="Loopback port (default 8765).")
     parser.add_argument("--interval", type=int, default=10, help="Seconds between host polls (default 10).")
+    parser.add_argument("--google-auth-config", type=Path, help="Optional private Google sign-in JSON file.")
     return parser
 
 
@@ -165,17 +264,28 @@ def main(argv=None):
         parser.error("--interval must be from 2 to 3600 seconds")
     if not (STATIC / "index.html").is_file():
         parser.error("Browser assets are missing. Build the optional frontend as described in docs/web.md.")
-    token = secrets.token_urlsafe(32)
+    google = None
     try:
+        if args.google_auth_config:
+            if args.socket or len(args.host) != 1 or not args.project:
+                parser.error("Private sign-in requires one approved observer SSH profile and an explicit project.")
+            import_module("google.oauth2.id_token")
+            import_module("google.auth.transport.requests")
+            google = GoogleLogin(GoogleConfig.load(args.google_auth_config, operator_limit=128))
+        token = None if google else secrets.token_urlsafe(32)
         monitors = _monitors(args)
-        server = BrowserServer(args.port, monitors, token)
+        server = BrowserServer(args.port, monitors, token, google=google)
+    except ModuleNotFoundError:
+        print("erm-web: Install the optional Google sign-in dependencies: pip install 'eng-resource[google-login]'.", file=sys.stderr)
+        return 1
     except (ResourceError, OSError, ValueError) as error:
         print(f"erm-web: {error}", file=sys.stderr)
         return 1
     with server:
         for monitor in monitors.values():
             monitor.worker.start()
-        print(f"Open http://127.0.0.1:{server.server_port}/#access={token}", flush=True)
+        url = f"{google.config.origin}/ and sign in." if google else f"http://127.0.0.1:{server.server_port}/#access={token}"
+        print(f"Open {url}", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
