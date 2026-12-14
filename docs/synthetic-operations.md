@@ -48,9 +48,13 @@ the same reviewed source and record their revision and wheel SHA-256.
    start the daemon with the protected bootstrap config, socket mode 0660,
    an isolated private state path and
    `--synthetic-runner-socket /run/eng-resource-synthetic/runner.sock`.
-   Qualify through the real service and Unix daemon before permitting the
-   SSH dispatcher entry. Keep service installation and actual rollout
-   as separate recorded operations.
+   Run the same job submission and status checks below as the enrolled
+   bridge UID, substituting `--socket /run/eng-resource/erm.sock` for
+   `--host pi-test --ssh-profiles "$profiles"`. The daemon UID has an
+   administrative role in the example policy.
+   Qualify the private Unix path and containment before permitting the SSH
+   dispatcher entry. Keep service installation and rollout as separate
+   recorded operations.
 
 ## Verify the installed path
 
@@ -90,9 +94,10 @@ validation require a separately authorized profile.
 Remove only the approved dispatcher addition first so the host admits no
 new remote jobs. Put the daemon in inspection-only mode, let active synthetic
 jobs drain, then stop the new socket and service instances. Confirm their
-cgroups are empty. Resolve quarantined holds only after the administrator
-verifies the matching runner has stopped and records evidence. Restore the
-prior release selection or deactivate only the new units and credentials.
+cgroups are empty. For an uncertain dispatch, disable admission and stop
+the runner socket before confirming that the service instances have stopped
+and their cgroups are empty. Record that evidence before releasing the hold.
+Restore the prior release selection or deactivate only the new units and credentials.
 The job release upgrades the daemon database from schema 1 to 2. Back up
 the database before upgrading. To disable execution while retaining the
 migrated state, restart this release without `--synthetic-runner-socket`.

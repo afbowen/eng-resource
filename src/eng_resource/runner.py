@@ -16,15 +16,20 @@ from contextlib import ExitStack, contextmanager
 from hashlib import sha256
 from pathlib import Path
 
-from .protocol import ResourceError, array, bad, decode, fields, frame, identifier, socket_frame
+from .protocol import ResourceError, array, bad, decode, fields, frame, identifier, socket_frame, whole
 from .runner_transport import peer_uid
-from .synthetic import MAX_OUTPUT, RUNNER_REPLY_LIMIT, RUNNER_REQUEST_LIMIT, SyntheticResult, submission
+from .synthetic import (
+    MAX_OUTPUT, NANOSECONDS, RUNNER_REPLY_LIMIT, RUNNER_REQUEST_LIMIT, SyntheticResult, boot_time_ns, submission,
+)
 
 LAUNCHER = Path("/usr/bin/bwrap")
 STARTED = b"\x00erm-python-started\n"
 STATUS_LIMIT = 4096
 CLEANUP_SECONDS = 2
 BOOTSTRAP = """import sys, types
+from time import CLOCK_BOOTTIME, clock_gettime_ns
+if clock_gettime_ns(CLOCK_BOOTTIME) >= int(sys.argv[1]):
+    raise SystemExit(1)
 sys.stdout.buffer.write(b'\\x00erm-python-started\\n')
 sys.stdout.buffer.flush()
 path = '/test/main.py'
@@ -149,7 +154,7 @@ def _filter(library, output):
         seccomp.seccomp_release(rules)
 
 
-def _command(runtime, source, policy, status_fd):
+def _command(runtime, source, policy, status_fd, dispatch_before_ns):
     launcher, python, mounts, _ = runtime
     argv = [launcher, "--unshare-user", "--unshare-pid", "--unshare-net", "--unshare-ipc", "--unshare-uts",
             "--unshare-cgroup", "--disable-userns", "--new-session", "--die-with-parent", "--cap-drop", "ALL",
@@ -161,7 +166,7 @@ def _command(runtime, source, policy, status_fd):
     for current, target in mounts:
         argv.extend(("--ro-bind", current, target))
     argv.extend(("--remount-ro", "/", "--seccomp", str(policy), "--json-status-fd", str(status_fd),
-                 "--", python, "-P", "-s", "-S", "-B", "-u", "-X", "utf8", "-c", BOOTSTRAP))
+                 "--", python, "-P", "-s", "-S", "-B", "-u", "-X", "utf8", "-c", BOOTSTRAP, str(dispatch_before_ns)))
     return argv
 
 
@@ -183,17 +188,17 @@ def _exit_code(data, process_status):
     return None
 
 
-def _collect(process, status_fd, deadline):
+def _collect(process, status_fd, deadline_ns):
     buffers = [bytearray(), bytearray(), bytearray()]
     caps = [MAX_OUTPUT + len(STARTED), MAX_OUTPUT, STATUS_LIMIT]
     with selectors.DefaultSelector() as selector:
         for index, fd in enumerate((process.stdout.fileno(), process.stderr.fileno(), status_fd)):
             selector.register(fd, selectors.EVENT_READ, index)
         while selector.get_map():
-            remaining = deadline - time.monotonic()
+            remaining = (deadline_ns - boot_time_ns()) / NANOSECONDS
             if remaining <= 0:
                 return "timed_out", buffers, (False, False)
-            for key, _ in selector.select(remaining):
+            for key, _ in selector.select(min(remaining, 1)):
                 index = key.data
                 block = os.read(key.fd, min(8192, caps[index] - len(buffers[index]) + 1))
                 if not block:
@@ -204,15 +209,15 @@ def _collect(process, status_fd, deadline):
                     cuts = index == 0, index == 1
                     return "output_limit" if any(cuts) else "sandbox_error", buffers, cuts
         try:
-            process.wait(timeout=max(0, deadline - time.monotonic()))
+            process.wait(timeout=max(0, (deadline_ns - boot_time_ns()) / NANOSECONDS))
         except subprocess.TimeoutExpired:
             return "timed_out", buffers, (False, False)
-    if time.monotonic() >= deadline:
+    if boot_time_ns() >= deadline_ns:
         return "timed_out", buffers, (False, False)
     return "completed", buffers, (False, False)
 
 
-def _launch(runtime, source, deadline):
+def _launch(runtime, source, deadline_ns, dispatch_before_ns):
     with ExitStack() as stack:
         staged = stack.enter_context(_memfile("erm-source"))
         policy = stack.enter_context(_memfile("erm-seccomp"))
@@ -223,13 +228,15 @@ def _launch(runtime, source, deadline):
         stack.callback(os.close, read_fd)
         try:
             descriptors = staged.fileno(), policy.fileno(), write_fd
-            process = subprocess.Popen(_command(runtime, *descriptors), stdin=subprocess.DEVNULL,
+            if boot_time_ns() >= dispatch_before_ns:
+                raise RuntimeError("The admitted dispatch window expired during launcher setup.")
+            process = subprocess.Popen(_command(runtime, *descriptors, dispatch_before_ns), stdin=subprocess.DEVNULL,
                                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, pass_fds=descriptors,
                                        env={"LANG": "C"}, cwd="/", umask=0o077)
         finally:
             os.close(write_fd)
         try:
-            outcome, buffers, cuts = _collect(process, read_fd, deadline)
+            outcome, buffers, cuts = _collect(process, read_fd, deadline_ns)
         finally:
             process.stdout.close()
             process.stderr.close()
@@ -245,13 +252,17 @@ def _launch(runtime, source, deadline):
         return outcome, code, bytes(out[len(STARTED):][:MAX_OUTPUT]), bytes(err[:MAX_OUTPUT]), cuts
 
 
-def _run(source, timeout, manifest, cgroup):
+def _run(source, timeout, dispatch_before_ns, manifest, cgroup):
     started = time.monotonic()
+    started_ns = boot_time_ns()
     try:
+        if started_ns >= dispatch_before_ns:
+            raise RuntimeError("The admitted dispatch window expired before runtime validation.")
         runtime = _manifest(manifest)
-        if time.monotonic() >= started + timeout:
+        deadline_ns = started_ns + timeout * NANOSECONDS
+        if boot_time_ns() >= deadline_ns:
             raise RuntimeError("Runtime validation exceeded the execution budget.")
-        outcome, code, stdout, stderr, cuts = _launch(runtime, source, started + timeout)
+        outcome, code, stdout, stderr, cuts = _launch(runtime, source, deadline_ns, min(deadline_ns, dispatch_before_ns))
     except (OSError, RuntimeError, ValueError, ResourceError):
         outcome, code, stdout, stderr, cuts = "sandbox_error", None, b"", b"", (False, False)
     elapsed = int((time.monotonic() - started) * 1000)
@@ -275,13 +286,14 @@ def main(argv=None):
                 raise PermissionError("Unexpected runner peer.")
             cgroup = _effective_cgroup()
             job = fields(socket_frame(connection, 4, RUNNER_REQUEST_LIMIT),
-                         ("job_id", "source_sha256", "source_b64", "timeout_seconds"))
+                         ("job_id", "source_sha256", "source_b64", "timeout_seconds", "dispatch_before_ns"))
             job_id = identifier(job["job_id"], "job ID")
             source, timeout = submission({key: job[key] for key in ("source_b64", "timeout_seconds")})
             digest = sha256(source).hexdigest()
             if job["source_sha256"] != digest:
                 raise bad("The runner source does not match the admitted digest.")
-            result = _run(source, timeout, args.manifest, cgroup)
+            dispatch_before_ns = whole(job["dispatch_before_ns"], "dispatch deadline", 1, 2**63 - 1)
+            result = _run(source, timeout, dispatch_before_ns, args.manifest, cgroup)
             connection.settimeout(4)
             reply = frame({"job_id": job_id, "source_sha256": digest, "result": result.to_wire()})
             if len(reply) > RUNNER_REPLY_LIMIT:

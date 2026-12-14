@@ -6,7 +6,7 @@ import struct
 from pathlib import Path
 
 from .protocol import bad, fields, frame, socket_frame
-from .synthetic import RUNNER_REPLY_LIMIT, SyntheticResult
+from .synthetic import RUNNER_REPLY_LIMIT, SyntheticResult, boot_time_ns
 
 PEERCRED = struct.Struct("3i")
 
@@ -34,7 +34,9 @@ class UnixSyntheticRunner:
         self.path = protected_socket(path)
 
     def run(self, job):
-        request = {key: job[key] for key in ("job_id", "source_sha256", "source_b64", "timeout_seconds")}
+        request = {key: job[key] for key in ("job_id", "source_sha256", "source_b64", "timeout_seconds", "dispatch_before_ns")}
+        if boot_time_ns() >= request["dispatch_before_ns"]:
+            raise RuntimeError("The admitted dispatch window expired before contacting the runner.")
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
                 connection.settimeout(4)

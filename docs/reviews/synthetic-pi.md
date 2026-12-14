@@ -35,9 +35,10 @@ The original workspace remains available for review.
 | VPS real isolation | Blocked. `unshare --user --map-root-user /usr/bin/true` failed writing the UID map under existing policy. Bubblewrap was absent and the VPS package candidate was 0.9.0. The managed command runner separately failed during UID-map setup. The earlier HIL review also recorded a managed runner loopback `RTM_NEWADDR` failure. The exact AppArmor denial and a compatible launcher/service path remain to be qualified. |
 | Pi real isolation and VPS-to-Pi test | Blocked pending administrator action. Earlier operator evidence covers a Bubblewrap 0.12 smoke run, the reverse tunnel, nftables and the existing dispatcher allowlist. The new installed service, SSH path, verified job execution, bounded result and cleanup await qualification using [the runbook](../synthetic-operations.md). |
 
-The GitHub remote rejected the push because the VPS SSH key is read-only.
-GitHub CLI is unauthenticated. The local branches retain all commits.
-Independent review and GitHub merge approval remain open.
+The original push was refused because the VPS SSH key is read-only. The
+maintainer later provisioned a fine-grained GitHub credential and the branches
+were published. The [runner PR](https://github.com/afbowen/eng-resource/pull/3)
+records the independent review for the exact candidate revision.
 
 While target qualification was blocked, a clean export of thermal-capture's
 `036fd139cd71c58f3bec4340d08aba8a1e7f591d` shared-camera branch passed 221

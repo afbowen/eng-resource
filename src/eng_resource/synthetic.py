@@ -4,6 +4,7 @@ import base64
 import binascii
 import codecs
 import io
+import time
 import tokenize
 from dataclasses import dataclass
 
@@ -16,6 +17,11 @@ RUNNER_REQUEST_LIMIT = 98304
 RUNNER_REPLY_LIMIT = 262144
 MAX_TIMEOUT = 60
 DEFAULT_TIMEOUT = 30
+NANOSECONDS = 10**9
+
+
+def boot_time_ns():
+    return time.clock_gettime_ns(time.CLOCK_BOOTTIME)
 
 
 def unbase64(value, limit, label):

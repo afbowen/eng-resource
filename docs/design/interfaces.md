@@ -162,7 +162,10 @@ neither a path on the host nor resource claims, command arguments or devices.
 
 The result of admission is the job ID, lease ID, profile, state and input
 SHA-256. The daemon submits the persisted job once and returns the original
-admission on replay. Use `job.status` with `job_id` to get current state and
+admission on replay. The `job.start` audit event records the dispatch
+reservation. The runner and the sandbox bootstrap reject a handoff that
+arrives after its lease-derived host boot-time deadline.
+Use `job.status` with `job_id` to get current state and
 result. The job owner in its authenticated project can retrieve the result.
 Normal states are `starting`, `running`, `succeeded` and `failed`. A crash or
 unconfirmed cleanup yields `recovery_required` and retains the reservation

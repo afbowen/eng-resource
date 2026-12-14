@@ -18,8 +18,8 @@ from eng_resource.daemon.server import _Server
 from eng_resource.daemon.service import Service
 from eng_resource.daemon.store import Store
 from eng_resource.protocol import frame
-from eng_resource.runner import STARTED, _launch, _run
-from eng_resource.synthetic import MAX_OUTPUT, MAX_SOURCE, RUNNER_REPLY_LIMIT, input_bytes
+from eng_resource.runner import BOOTSTRAP, STARTED, _launch, _run
+from eng_resource.synthetic import MAX_OUTPUT, MAX_SOURCE, NANOSECONDS, RUNNER_REPLY_LIMIT, boot_time_ns, input_bytes
 from support import ROOT, Fixture, SimulatedClock
 
 
@@ -111,6 +111,15 @@ class SyntheticJobTests(unittest.TestCase):
                 self.assertEqual(self.operator.get_lease(hold.lease_id).state.value, "released")
         self.assertEqual(len(self.runner.calls), 1)
 
+    def test_delayed_dispatch_never_reaches_the_runner(self):
+        job = self.operator.submit_synthetic(b"pass", timeout_seconds=1)
+        dispatch = self.service.reconcile(take_job=True)
+        self.fixture.clock.advance(6)
+        self.service.run_job(dispatch)
+        self.assertEqual(self.runner.calls, [])
+        self.assertEqual(self.operator.get_job(job.job_id).state, "recovery_required")
+        self.assertEqual(self.operator.get_lease(job.lease_id).state.value, "quarantined")
+
     def test_schema_one_state_is_preserved_by_job_schema_migration(self):
         status = self.fixture.admin.host_status()
         with sqlite3.connect(self.fixture.store.path) as db:
@@ -136,10 +145,11 @@ class SyntheticJobTests(unittest.TestCase):
 
 class SyntheticCaptureTests(unittest.TestCase):
     def launch(self, script, timeout=3):
-        def command(runtime, source, policy, status_fd):
+        def command(runtime, source, policy, status_fd, dispatch_before_ns):
             return [sys.executable, "-c", script, str(status_fd)]
         with patch("eng_resource.runner._command", side_effect=command), patch("eng_resource.runner._filter"):
-            return _launch((None, None, None, None), b"pass", time.monotonic() + timeout)
+            deadline = boot_time_ns() + timeout * NANOSECONDS
+            return _launch((None, None, None, None), b"pass", deadline, deadline)
 
     def test_output_caps_and_exact_exit_are_verified_independently_of_launcher(self):
         for count, outcome in [(MAX_OUTPUT, "completed"), (MAX_OUTPUT + 1, "output_limit")]:
@@ -164,7 +174,18 @@ class SyntheticCaptureTests(unittest.TestCase):
                 patch("eng_resource.runner._members", return_value={-1}), \
                 patch("eng_resource.runner.CLEANUP_SECONDS", 0):
             with self.assertRaisesRegex(RuntimeError, "cleanup was not confirmed"):
-                _run(b"pass", 3, Path("/unused"), Path("/unused"))
+                _run(b"pass", 3, boot_time_ns() + NANOSECONDS, Path("/unused"), Path("/unused"))
+
+    def test_runner_and_bootstrap_decline_an_expired_dispatch(self):
+        expired = boot_time_ns() - 1
+        with patch("eng_resource.runner._manifest") as manifest, \
+                patch("eng_resource.runner._members", return_value={os.getpid()}):
+            result = _run(b"pass", 3, expired, Path("/unused"), Path("/unused"))
+        manifest.assert_not_called()
+        self.assertEqual(result.outcome, "sandbox_error")
+        bootstrap = subprocess.run([sys.executable, "-c", BOOTSTRAP, str(expired)], capture_output=True, timeout=3)
+        self.assertEqual(bootstrap.returncode, 1)
+        self.assertEqual((bootstrap.stdout, bootstrap.stderr), (b"", b""))
 
 
 class SyntheticCLITests(unittest.TestCase):

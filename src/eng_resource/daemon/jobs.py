@@ -5,8 +5,10 @@ from hashlib import sha256
 from uuid import uuid4
 
 from ..protocol import ResourceError, encode, fields, identifier
-from ..synthetic import PROFILE, submission
+from ..synthetic import NANOSECONDS, PROFILE, submission
 from . import leases
+
+DISPATCH_RESERVE_SECONDS = 20
 
 
 def _view(row):
@@ -71,12 +73,20 @@ def take(ctx):
                             FROM jobs JOIN leases USING (lease_id) WHERE jobs.state = 'starting' LIMIT 1""").fetchone()
     if row is None:
         return None
-    if row["lease_state"] != "active" or row["heartbeat_elapsed"] - ctx.now.elapsed < row["timeout_seconds"] + 20:
+    dispatch_before_ns = int((row["heartbeat_elapsed"] - row["timeout_seconds"] - DISPATCH_RESERVE_SECONDS) * NANOSECONDS)
+    if row["lease_state"] != "active" or ctx.now.elapsed * NANOSECONDS >= dispatch_before_ns:
         _uncertain(ctx, row, "JOB_LEASE_UNAVAILABLE")
         return None
     ctx.db.execute("UPDATE jobs SET state = 'running', source_b64 = NULL WHERE job_id = ?", (row["job_id"],))
-    _event(ctx, row, "job.start", "HANDED_TO_RUNNER")
-    return dict(row)
+    _event(ctx, row, "job.start", "DISPATCH_RESERVED")
+    return dict(row) | {"dispatch_before_ns": dispatch_before_ns}
+
+
+def can_dispatch(ctx, job):
+    row = ctx.db.execute("""SELECT jobs.state, leases.state AS lease_state, leases.boot_id
+                            FROM jobs JOIN leases USING (lease_id) WHERE job_id = ?""", (job["job_id"],)).fetchone()
+    return (row is not None and row["state"] == "running" and row["lease_state"] == "active"
+            and row["boot_id"] == ctx.now.boot_id and ctx.now.elapsed * NANOSECONDS < job["dispatch_before_ns"])
 
 
 def finish(ctx, job, result):

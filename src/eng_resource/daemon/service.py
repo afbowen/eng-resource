@@ -236,6 +236,11 @@ class Service:
                 return jobs.take(ctx)
 
     def run_job(self, job):
+        with self.store.transaction() as db:
+            ctx = Context(db, self.clock.now(), None, {}, self.daemon_uid)
+            if not jobs.can_dispatch(ctx, job):
+                jobs.finish(ctx, job, None)
+                return
         try:
             result = self.runner.run(job)
         except (OSError, ResourceError, RuntimeError):
