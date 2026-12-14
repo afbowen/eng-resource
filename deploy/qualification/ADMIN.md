@@ -129,6 +129,10 @@ ROOT
 
 ## Qualify the private Unix path
 
+If the private launcher returns `sandbox_error` on Debian 13, see the
+included `synthetic-operations.md` under “Select a compatible launcher”
+for the verified package compatibility issue and worker-only selection.
+
 On the **Pi as administrator**, the following runs each fixture as the enrolled
 bridge UID. It records job IDs and results in the root-private evidence directory.
 Observe the installed service during `observe` in a second administrator terminal.

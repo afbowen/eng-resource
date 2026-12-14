@@ -82,6 +82,60 @@ memory, swap, and group OOM controls during qualification. A job from the
 prior boot can retain a quarantined lease. Follow the recovery checks below
 before releasing that hold.
 
+For Ansible provisioning, manage the boot argument as one token on the
+existing command line. Apply it only when the target lacks the memory
+controller and matches the affected Raspberry Pi boot configuration. Save
+the pre-change file, reboot only when the file changes, reconnect through
+the existing route, and assert that the live controller is available.
+Treat the private runner and its runtime directories as separate
+provisioning inputs. Keep raw evidence and the boot backup in administrator
+storage.
+
+### Select a compatible launcher
+
+A manifest check can succeed while Bubblewrap fails to start. Debian 13
+builds Bubblewrap 0.12.0 with `assume_kernel=5.10.0`, which requires
+`openat2`. systemd blocks that syscall under `RestrictSUIDSGID=yes`. A
+private job reports `sandbox_error` if the launcher stops before the
+Python start marker. Trace `openat2` in a fixed launcher probe in a
+transient service with matching controls to confirm this failure.
+[Debian build notes](https://bugs.debian.org/cgi-bin/bugreport.cgi?bug=1145655)
+[systemd execution options](https://freedesktop.org/software/systemd/man/latest/systemd.exec.html#RestrictSUIDSGID=)
+
+On this Pi, qualification used the verified Debian
+`0.12.0-1~deb13u1` source and downstream patch, with the upstream
+fallback enabled by Meson's empty `assume_kernel` option. Build with the
+Debian package hardening flags (`DEB_BUILD_MAINT_OPTIONS=hardening=+pie,+bindnow`)
+and libcap and SELinux support. Record the authenticated source hashes,
+compiler and development package versions, options and build output. The
+[review record](reviews/synthetic-pi.md) pins the artifact that ran on the Pi.
+Requalify any rebuilt binary or manifest before enabling remote jobs.
+
+The system launcher remains the package-owned `/usr/bin/bwrap`. Mount the
+root-owned, non-set-ID qualification binary and its root-owned manifest
+read-only inside the worker service. The manifest is identical to the
+target-derived manifest except for the SHA-256 of the alternative binary.
+Stage the binary on an executable filesystem in a root-controlled directory
+and keep `RestrictSUIDSGID=yes`. The temporary qualification used a systemd
+drop-in for `eng-resource-synthetic@.service` under `/run/systemd/system`:
+
+```ini
+[Service]
+BindReadOnlyPaths=/opt/eng-resource/qualification/launcher/bwrap:/usr/bin/bwrap
+BindReadOnlyPaths=/opt/eng-resource/qualification/launcher/manifest.json:/etc/eng-resource/synthetic-python.json
+```
+
+The paths above are examples. Give the manifest mode 0640 and the same
+worker group as the regular manifest. Record the added files and digest,
+validate the unit with `systemd-analyze verify`, reload the manager and
+verify the private and remote paths. For Ansible, order the artifact and
+manifest before the worker drop-in and manage the dedicated worker
+configuration separately from packaged files. Roll back by stopping
+private admission and removing only the worker drop-in before reloading
+the manager. A reboot clears the temporary drop-in and the transient daemon.
+
+## Verify synthetic execution
+
 Submit [the smoke test](../examples/synthetic_smoke.py) from the VPS using a
 caller-persisted UUID so a lost response can be resolved:
 
