@@ -14,7 +14,11 @@ in the UI process and discard them on logout or restart. Use an independent
 Google web client for this UI.
 
 Use inspection through one explicitly configured SSH observer and project.
-Viewer accounts share that restricted backend view. The observer credential
+The launcher permits a single approved subject for this pilot. The identity
+model supports individual authorizations for a later multi-viewer rollout
+with the same restricted backend view. Request only Google's OpenID and email
+identity scopes, authorize the subject, and discard the email and access token.
+The observer credential
 and daemon principals remain on the server. The UI exposes read-only inspection.
 Headless installs and loopback bearer-token inspection retain their existing
 dependency and access contracts.

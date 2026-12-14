@@ -125,7 +125,7 @@ class GoogleLogin:
         digest = hashlib.sha256(attempt.verifier.encode("ascii")).digest()
         query = urlencode({
             "client_id": self.config.client_id, "redirect_uri": self.redirect, "response_type": "code",
-            "scope": "openid", "state": attempt.state, "nonce": attempt.nonce,
+            "scope": "openid email", "state": attempt.state, "nonce": attempt.nonce,
             "code_challenge": urlsafe_b64encode(digest).decode("ascii").rstrip("="),
             "code_challenge_method": "S256",
         })

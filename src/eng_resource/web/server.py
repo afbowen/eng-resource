@@ -49,12 +49,12 @@ class BrowserHandler(BaseHTTPRequestHandler):
         # The console prints the launch URL. Request paths can contain private identifiers.
         return
 
-    def _send(self, status, body, content_type, headers=()):
+    def _send(self, status, body, content_type, headers=(), *, referrer_policy="no-referrer"):
         self.send_response(status)
         self.send_header("Content-Type", f"{content_type}; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Referrer-Policy", referrer_policy)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy",
                          "default-src 'none'; script-src 'self'; style-src 'self'; "
@@ -150,7 +150,7 @@ class BrowserHandler(BaseHTTPRequestHandler):
                     self._secure_cookie(LOGIN_COOKIE, "", 0),
                 ])
         elif url.path == LOGOUT:
-            self._send(200, SIGN_OUT.encode(), "text/html")
+            self._send(200, SIGN_OUT.encode(), "text/html", referrer_policy="same-origin")
         elif url.path == "/" and not google.session(self._cookie(SESSION_COOKIE)):
             self._send(200, SIGN_IN.encode(), "text/html")
         else:
@@ -271,7 +271,7 @@ def main(argv=None):
                 parser.error("Private sign-in requires one approved observer SSH profile and an explicit project.")
             import_module("google.oauth2.id_token")
             import_module("google.auth.transport.requests")
-            google = GoogleLogin(GoogleConfig.load(args.google_auth_config, operator_limit=128))
+            google = GoogleLogin(GoogleConfig.load(args.google_auth_config, operator_limit=1))
         token = None if google else secrets.token_urlsafe(32)
         monitors = _monitors(args)
         server = BrowserServer(args.port, monitors, token, google=google)
