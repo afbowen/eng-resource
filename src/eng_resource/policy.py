@@ -46,7 +46,7 @@ def evaluate(config, host_mode, actor, project, action, resource, *, intent, cap
         raise denied(rules=prohibited)
     approval = [rule["rule_id"] for rule in matches if rule["effect"] == "require_approval"]
     if approval:
-        raise ResourceError("APPROVAL_UNSUPPORTED", "Host policy requires human approval. Approval workflows begin in V0.1B.",
+        raise ResourceError("APPROVAL_UNSUPPORTED", "Host policy requires human approval and approval workflows are unavailable.",
                             details={"rule_ids": sorted(approval)})
     if not matches:
         raise denied()

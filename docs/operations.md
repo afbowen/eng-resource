@@ -1,4 +1,65 @@
-# V0.1A operations
+# Operations
+
+## Enrolled SSH hosts
+
+The SSH transport uses the daemon's existing authorization and Unix identity.
+Use a protected local profile file with one explicit alias per target:
+
+```json
+{
+  "pi-test": {
+    "hostname": "127.0.0.1",
+    "port": 2222,
+    "user": "erm-pi-test",
+    "identity_file": "/home/operator/.ssh/erm-pi-test",
+    "known_hosts_file": "/home/operator/.config/eng-resource/pi-known-hosts"
+  }
+}
+```
+
+The loopback endpoint in this example represents an administrator-provisioned
+reverse tunnel. The trusted known-hosts file must pin the enrolled target key
+under the actual host and port (for example, `[127.0.0.1]:2222`). The client
+does not read OpenSSH configuration files, use an agent, accept a new host key,
+prompt for credentials, or offer port or agent forwarding. The fixed remote
+command is `erm-v1`. The default exchange deadline is 15 seconds. The bridge
+caps upload and output waits and the client caps SSH diagnostics at 8 KiB.
+
+```sh
+erm --host pi-test --ssh-profiles "$profiles" --project pi-synthetic --json host status
+```
+
+The host administrator installs the wheel in an administrator-owned runtime and
+enrolls a distinct unprivileged UID for each remote principal. The daemon's
+actor mapping must allow only the intended project. Grant that UID access to
+the protected daemon socket, not to daemon state. Use a protected SSH account
+configuration and centrally managed authorized keys. Apply a forced command,
+disable PTY, forwarding, agent use, user startup, arbitrary commands and
+subsystems for that identity, and validate the effective configuration. The
+login environment and executable paths must be administrator-controlled. A
+separate tunnel identity retains its existing policy.
+
+For a dedicated bridge account, the fixed command invokes the installed
+interpreter with `-I -m eng_resource.ssh_bridge --socket /run/eng-resource/erm.sock
+--admission-dir /run/eng-resource-ssh`. If integrating an existing dispatcher,
+preserve its reviewed command policy and pass the original command to the
+bridge. The bridge exact-matches `SSH_ORIGINAL_COMMAND`. Provision two regular
+lock files named `0.lock` and `1.lock` in the root-owned admission directory.
+Grant the bridge identities read access to those files and directory traversal.
+The directory, its ancestors and both lock files must be protected from writes
+by those identities. Locks bound authenticated bridge work after SSH startup.
+The administrator still controls connection and authentication limits in SSH.
+
+Qualification uses the normal CLI against a disposable SSH endpoint first.
+Compare inventory and audit identity with the Unix path. Confirm host-key
+mismatch, wrong key, PTY/forwarding rejection, refusal of alternate commands
+and subsystems, bounded overlap and recovery after a lost connection. Before
+live enrollment, preserve the legacy dispatcher and record the rollback.
+To undo enrollment, restore the administrator-approved dispatcher/configuration
+and remove only the added keys, account access and bridge lock configuration.
+The tunnel, unrelated identities and daemon data remain separately managed.
+
+## Local daemon
 
 Requirements are Linux, Python 3.10 or later, and an unprivileged account.
 The runtime uses the Python standard library. The package build uses

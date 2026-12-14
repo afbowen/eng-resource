@@ -31,7 +31,7 @@ contains the simulated inventory and requires only Python 3.10+ for the tests.
 ARM64 and Raspberry Pi runtime verification are still open.
 
 After V0.1A approval, continue with the
-[V0.1B acceptance criteria](docs/roadmap.md#v01b--remote-access-and-human-approval).
+[V0.1B acceptance criteria](docs/roadmap.md#v01b--restricted-ssh-transport).
 Use an isolated test environment for the SSH bridge. Live rollout and hardware
 access require separate authorization. See [repository instructions](AGENTS.md)
 for the pinned engineering standards and standing authorization.

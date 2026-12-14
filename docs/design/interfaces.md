@@ -15,8 +15,8 @@ raises a typed `ResourceError` carrying the same error, even for remote requests
 | Release or recover | `erm lease release LEASE --revision 2`, `erm recovery resolve LEASE --revision REV --evidence-file FILE` | `release(id, revision, operation_id)`, `resolve_recovery(id, revision, evidence, operation_id)` | V0.1A |
 | Manage host settings | `erm admin apply --config FILE --revision REV`, `erm admin mode set inspection_only --revision REV` | `apply_config(config, revision)`, `set_mode(mode, revision)` | V0.1A |
 | Read permitted audit history | `erm audit list --after CURSOR` | `list_audit(after=cursor)` | V0.1A |
-| Target a remote configured host | `erm --host camera-lab resource list` | `Client.for_host("camera-lab", ...)` | V0.1B |
-| Request or review approval | `erm approval request --operation-file FILE`, `erm approval show APPROVAL`, `erm approval decide APPROVAL --approve --reason TEXT` | `request_approval(operation)`, `get_approval(id)`, `decide_approval(id, decision, reason)` | V0.1B |
+| Target an enrolled host | `erm --host camera-lab --ssh-profiles FILE resource list` | `Client.for_host("camera-lab", FILE)` | SSH transport |
+| Request or review approval | `erm approval request --operation-file FILE`, `erm approval show APPROVAL`, `erm approval decide APPROVAL --approve --reason TEXT` | `request_approval(operation)`, `get_approval(id)`, `decide_approval(id, decision, reason)` | Deferred |
 | Submit or monitor a job | `erm job submit --spec-file FILE --require-enforcement`, `erm job status JOB`, `erm job artifacts JOB` | `submit_job(spec, operation_id)`, `get_job(id)`, `list_artifacts(id)` | V0.1C |
 | Interrupt an active job | `erm job stop JOB --approval APPROVAL` | `stop_job(id, approval_id, operation_id)` | V0.1C |
 
@@ -34,9 +34,13 @@ operation IDs and a lease's `purpose` can link a test to its reservation.
 
 ## Wire and retry semantics
 
-Use newline-delimited UTF-8 JSON with a 1 MiB frame limit. V0.1A sends one
-request and response per Unix connection. The SSH stdio transport is planned
-for V0.1B. See the [wire schema](../../schemas/wire-v1.schema.json) and
+Use newline-delimited UTF-8 JSON with a 1 MiB limit per frame including its LF.
+Use one request and one response per connection. The SSH transport sends exactly
+one frame, closes input and accepts a reply only after stdout and diagnostics
+close and the SSH process exits successfully. An unsuccessful SSH session can
+leave a submitted mutation's outcome unknown. The SDK never resends a request
+automatically. Use the same operation ID and payload to resolve an ambiguous
+mutation. See the [wire schema](../../schemas/wire-v1.schema.json) and
 [configuration schema](../../schemas/config-v1.schema.json). A request
 contains `schema_version`, `request_id`, `method`, optional `project` and
 validated `params`. Mutations require a top-level `operation_id`. Responses include
@@ -189,8 +193,8 @@ the current typed CLI/SDK and host-side access checks.
 ## Codex execution rules
 
 Use the same local CLI or SDK from project workspaces as soon as V0.1A is
-available. V0.1B makes remote review available without depending on Codex's
-approval UI. Codex decides whether a local process may run outside its sandbox.
+available. The SSH transport supports scoped remote requests. Codex decides
+whether a local process may run outside its sandbox.
 The host daemon independently decides whether the authenticated principal may
 perform a resource operation. [Codex rules](https://developers.openai.com/codex/rules)
 
