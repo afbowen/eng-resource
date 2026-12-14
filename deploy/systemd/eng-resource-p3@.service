@@ -1,0 +1,42 @@
+[Unit]
+Description=Eng-resource enrolled Thermal Master P3 capture
+CollectMode=inactive-or-failed
+
+[Service]
+Type=exec
+User=eng-resource-p3
+Group=eng-resource-p3
+ExecStart=/opt/eng-resource/p3-venv/bin/python -I -m eng_resource.p3_worker --daemon-user eng-resource --enrollment /etc/eng-resource/p3-enrollment.json
+StandardInput=socket
+StandardOutput=null
+StandardError=journal
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateDevices=yes
+DevicePolicy=strict
+DeviceAllow=/dev/null rw
+DeviceAllow=/dev/eng-resource/p3 rw
+BindPaths=/dev/eng-resource/p3:/dev/eng-resource-p3
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+PrivateTmp=yes
+ProtectControlGroups=yes
+ProtectHome=yes
+ProtectSystem=strict
+InaccessiblePaths=-/run/eng-resource -/var/lib/eng-resource-pi-pr3
+RestrictSUIDSGID=yes
+Delegate=no
+CPUQuota=100%
+MemoryMax=256M
+MemorySwapMax=0
+TasksMax=32
+Environment=OPENBLAS_NUM_THREADS=1
+LimitFSIZE=1M
+LimitNOFILE=64
+LimitCORE=0
+RuntimeMaxSec=32s
+TimeoutStopSec=2s
+KillMode=control-group
+OOMPolicy=kill

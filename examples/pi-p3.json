@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "host_name": "pi-p3-example",
+  "projects": [{"name": "thermal-capture", "phase": "validation"}],
+  "actors": [
+    {
+      "principal_id": "3f72a382-8c2d-4a46-8779-ed9d17a1b44e",
+      "uid": "daemon",
+      "kind": "human",
+      "projects": ["thermal-capture"],
+      "roles": ["config_admin", "mode_admin", "recovery", "audit"]
+    },
+    {
+      "principal_id": "e92281dd-3e58-4588-add7-8824650fefb0",
+      "uid": 12346,
+      "kind": "automation",
+      "projects": ["thermal-capture"],
+      "roles": ["test_runner", "audit"]
+    }
+  ],
+  "resources": [
+    {
+      "resource_id": "fe36fc55-302d-4099-9deb-0c5e51f807d3",
+      "name": "thermal-master-p3",
+      "kind": "usb",
+      "steward": "pi-administrator",
+      "projects": ["thermal-capture"],
+      "binding": {"vendor_id": "3474", "product_id": "45a2", "usb_path": "1-1.2", "serial": "P3-EXAMPLE"},
+      "capabilities": [{"name": "capture", "intents": ["test_execute"], "recovery": "operator"}]
+    }
+  ],
+  "rules": [
+    {
+      "rule_id": "p3-visibility",
+      "effect": "allow",
+      "actions": ["resource.inspect"],
+      "projects": ["thermal-capture"],
+      "resources": ["fe36fc55-302d-4099-9deb-0c5e51f807d3"],
+      "intents": ["inspect"]
+    },
+    {
+      "rule_id": "p3-only",
+      "effect": "allow",
+      "actions": ["job.submit"],
+      "projects": ["thermal-capture"],
+      "principals": ["e92281dd-3e58-4588-add7-8824650fefb0"],
+      "resources": ["fe36fc55-302d-4099-9deb-0c5e51f807d3"],
+      "capabilities": ["capture"],
+      "intents": ["test_execute"],
+      "lease_modes": ["exclusive"],
+      "phases": ["validation"],
+      "modes": ["normal"],
+      "project_modes": ["normal"],
+      "max_ttl_seconds": 55,
+      "max_lease_seconds": 55,
+      "max_active_leases": 1
+    }
+  ]
+}

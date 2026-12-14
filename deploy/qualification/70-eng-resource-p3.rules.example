@@ -1,0 +1,3 @@
+# Replace ENROLLED_LINUX_USB_PORT with the approved physical topology path.
+# Add ATTR{serial}=="..." when the enrollment requires a standard USB serial.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", KERNEL=="ENROLLED_LINUX_USB_PORT", ATTR{idVendor}=="3474", ATTR{idProduct}=="45a2", GROUP="eng-resource-p3", MODE="0660", SYMLINK+="eng-resource/p3"

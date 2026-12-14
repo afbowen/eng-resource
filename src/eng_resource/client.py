@@ -5,6 +5,7 @@ from os import PathLike
 from typing import Iterable
 from uuid import UUID, uuid4
 
+from . import p3
 from .models import AuditEvent, Claim, ConfigRevision, HostStatus, Intent, Lease, ModeRevision, OperatingMode, Page, Resource
 from .protocol import VERSION, ResourceError
 from .ssh import SSHTransport
@@ -114,6 +115,15 @@ class Client:
 
     def get_job(self, job_id: str) -> SyntheticJob:
         return SyntheticJob.from_wire(self._result("job.status", {"job_id": job_id}))
+
+    def submit_p3(self, resource: str, *, operation_id: UUID | str | None = None) -> dict:
+        return self._result("job.p3-submit", {"resource": resource}, mutation=True, operation_id=operation_id)
+
+    def get_p3_job(self, job_id: str) -> dict:
+        return self._result("job.status", {"job_id": job_id})
+
+    def get_p3_artifact(self, job_id: str) -> tuple[dict, bytes]:
+        return p3.verified_artifact(self._result("job.artifact", {"job_id": job_id}))
 
     def _list(self, method, model, after, limit, **params):
         params["limit"] = limit

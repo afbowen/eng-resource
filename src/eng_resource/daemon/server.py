@@ -18,7 +18,7 @@ from threading import BoundedSemaphore, Thread
 from time import monotonic
 
 from ..protocol import MAX_FRAME, ResourceError, decode, frame, socket_frame
-from ..runner_transport import UnixSyntheticRunner
+from ..runner_transport import UnixP3Runner, UnixSyntheticRunner
 from ..transport import default_socket, default_state
 from .config import parse_config
 from .service import Service, response
@@ -172,7 +172,7 @@ class _Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
             LOG.exception("Job state could not be finalized")
 
 
-def run(socket_path, state_dir, config_path, socket_mode, runner_path=None):
+def run(socket_path, state_dir, config_path, socket_mode, runner_path=None, p3_path=None):
     uid = os.geteuid()
     if uid == 0:
         raise RuntimeError("Run ermd as an unprivileged user")
@@ -194,7 +194,8 @@ def run(socket_path, state_dir, config_path, socket_mode, runner_path=None):
         clock, store = Clock(), Store(database)
         store.initialize(config, clock.now())
         runner = UnixSyntheticRunner(runner_path) if runner_path else None
-        service = Service(store, clock, uid, runner)
+        p3_runner = UnixP3Runner(p3_path) if p3_path else None
+        service = Service(store, clock, uid, runner, p3_runner)
         service.reconcile(startup=True)
         with _Server(str(socket_path), service) as server:
             bound = socket_path.lstat()
@@ -223,12 +224,15 @@ def main(argv=None):
     parser.add_argument("--config", type=Path, help="protected JSON configuration for initial bootstrap")
     parser.add_argument("--socket-mode", choices=("0600", "0660"), default="0600")
     parser.add_argument("--synthetic-runner-socket", type=Path, help="administrator-owned private synthetic runner socket")
+    parser.add_argument("--p3-runner-socket", type=Path, default=os.getenv("ERM_P3_RUNNER_SOCKET"),
+                        help="administrator-owned private P3 worker socket")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(name)s: %(message)s")
     os.umask(0o077)
     signal.signal(signal.SIGTERM, _stop)
     try:
-        run(args.socket, args.state_dir, args.config, int(args.socket_mode, 8), args.synthetic_runner_socket)
+        run(args.socket, args.state_dir, args.config, int(args.socket_mode, 8),
+            args.synthetic_runner_socket, args.p3_runner_socket)
     except KeyboardInterrupt:
         return 0
     except (OSError, RuntimeError, ResourceError, sqlite3.Error) as error:
