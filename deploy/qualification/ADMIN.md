@@ -43,6 +43,11 @@ base=/root/erm-pi-pr3-0a94003
 test "$(hostname -s)" = pi4-syneng
 test "$(uname -m)" = aarch64
 test "$(stat -fc %T /sys/fs/cgroup)" = cgroup2fs
+if ! grep -qw memory /sys/fs/cgroup/cgroup.controllers; then
+  printf '%s\n' 'The running kernel does not expose the cgroup v2 memory controller.' >&2
+  printf '%s\n' 'Verify target kernel and boot configuration before installing the runner.' >&2
+  exit 1
+fi
 systemd_version=$(/usr/bin/systemctl --version | awk 'NR == 1 {print $2}')
 if ! [[ "$systemd_version" =~ ^[0-9]+$ ]] || ((systemd_version < 255)); then
   printf 'Requires systemd 255 or later (found %s).\n' "${systemd_version:-unknown}" >&2
