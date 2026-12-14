@@ -41,6 +41,12 @@ availability. Aliases in client configuration never change resource identity.
 | Adapters | Host-installed observation, identity checks and resource-specific cleanup or mediation. Adapters expose typed operations and evidence. |
 | Runner | Validate a host-side job profile, establish isolation before starting any client code, supervise jobs and prove cleanup to the daemon. |
 
+## Standalone browser client
+
+The optional [web UI](../web.md) uses the same public SDK and host identities as
+the CLI. See [ADR 0005](../adr/0005-local-web-inspection.md) for loopback access,
+read-only inspection and project audit-based job discovery.
+
 ## Persistence and operations
 
 - Use Python 3.10+ and the standard library for V0.1A. This allows the SDK to run
