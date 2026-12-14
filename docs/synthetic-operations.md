@@ -63,6 +63,25 @@ revision and prepares target-specific inventory and runtime inputs.
 
 ## Verify the installed path
 
+Before private qualification, check whether
+`/sys/fs/cgroup/cgroup.controllers` lists `memory`. On Raspberry Pi
+downstream kernels that boot with `cgroup_disable=memory`, the administrator
+can enable the controller with `cgroup_enable=memory` on the single line
+in the active `/boot/firmware/cmdline.txt`. Confirm the active boot partition
+and the applicable downstream kernel behavior, preserve a copy of the
+original file, and schedule the reboot with the owner of any existing HIL
+work. After reboot, record the running boot flags and the available
+controllers. Recheck the legacy tunnel before resuming qualification.
+[Raspberry Pi downstream kernel discussion](https://github.com/raspberrypi/linux/issues/6980)
+
+The Pi qualification daemon and its socket activation are started for the
+current boot. After a reboot, recreate the reviewed runtime directories and
+restart only the qualification units from the handoff, using the same
+protected configuration and persistent state. Check the live service's
+memory, swap, and group OOM controls during qualification. A job from the
+prior boot can retain a quarantined lease. Follow the recovery checks below
+before releasing that hold.
+
 Submit [the smoke test](../examples/synthetic_smoke.py) from the VPS using a
 caller-persisted UUID so a lost response can be resolved:
 
