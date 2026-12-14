@@ -59,6 +59,40 @@ To undo enrollment, restore the administrator-approved dispatcher/configuration
 and remove only the added keys, account access and bridge lock configuration.
 The tunnel, unrelated identities and daemon data remain separately managed.
 
+## Read-only Pi observer
+
+Use a distinct enrolled Unix actor and dedicated loopback-only SSH key for
+the UI. On the qualified Pi, `erm-pi-view` uses the same forced bridge and
+pinned host key as other enrolled clients. It belongs only to
+`pi-synthetic`, has only the project `audit` role, and has a
+principal-specific `resource.inspect` grant with intent `inspect` on
+`synthetic-python`. It has no mutation grants or administrative roles.
+A UI session uses that observer's profile from administrator-approved
+storage. Keep its key and the UI session URL private.
+
+The normal resource view exposes the live availability of the synthetic
+slot. Project audit exposes the reservation and job lifecycle, including
+job and lease identifiers. Direct job results and lease details remain
+owner-scoped. Use the resource's availability and project audit for the
+observer dashboard. Hardware entries depend on separate host enrollment
+and qualification. The Pi currently exposes only the synthetic slot.
+
+After enrollment, verify the resource and audit reads through the existing
+tunnel. Exercise a separate authorized synthetic job and confirm the
+observer sees the slot reserved and available again, along with the audit
+lifecycle. Check that host-wide audit, another project, mutations, and
+another actor's direct lease and job reads are denied. Check that the
+existing HIL and synthetic SSH policies and firewall are unchanged.
+
+For Ansible provisioning, keep the observer UID, principal mapping and
+inspection rule separate from the automation actor. Reuse the restricted
+bridge configuration with a dedicated account, centrally managed key and
+loopback-only key source. Apply the policy with its current config
+revision and validate effective SSH settings before reload. To revoke
+access, withdraw the observer key and remove its actor and inspection
+rule from the current daemon configuration. Retain its historical
+principal and the other enrollments.
+
 ## Local daemon
 
 Requirements are Linux, Python 3.10 or later, and an unprivileged account.
