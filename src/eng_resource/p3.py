@@ -42,19 +42,54 @@ def digest(spec):
     return sha256(encode(spec).encode()).hexdigest()
 
 
-def present(binding, root=USB_ROOT):
+def attachment(binding, root=USB_ROOT, node=None):
     directory = root / selector(binding)["usb_path"]
     try:
-        identity = ((directory / "idVendor").read_text().strip(), (directory / "idProduct").read_text().strip())
-        return identity == ("3474", "45a2") and ("serial" not in binding or
-                (directory / "serial").read_text().strip() == binding["serial"])
-    except (OSError, UnicodeError):
-        return False
+        fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+        try:
+            info = os.fstat(fd)
+
+            def attribute(name):
+                field = os.open(name, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW, dir_fd=fd)
+                with os.fdopen(field, "rb") as data:
+                    return data.read(512).decode().strip()
+
+            if (attribute("idVendor"), attribute("idProduct")) != ("3474", "45a2"):
+                return None
+            if "serial" in binding and attribute("serial") != binding["serial"]:
+                return None
+            bus, address = int(attribute("busnum")), int(attribute("devnum"))
+            current = directory.stat()
+            if (info.st_dev, info.st_ino) != (current.st_dev, current.st_ino):
+                return None
+        finally:
+            os.close(fd)
+    except (OSError, ValueError):
+        return None
+    if not 1 <= bus <= 255 or not 1 <= address <= 127:
+        return None
+    target = node if node is not None else Path(f"/dev/bus/usb/{bus:03d}/{address:03d}")
+    try:
+        opened_node = _node_identity(target.lstat())
+    except (OSError, RuntimeError):
+        return None
+    return {"bus": bus, "address": address, "sysfs_device": info.st_dev, "sysfs_inode": info.st_ino,
+            "node": opened_node}
 
 
-def verify_port(fd, binding):
-    if not stat.S_ISCHR(os.fstat(fd).st_mode):
+def _node_identity(info):
+    if not stat.S_ISCHR(info.st_mode):
         raise RuntimeError("The enrolled USB binding must be a character device.")
+    return [info.st_dev, info.st_ino, info.st_rdev]
+
+
+def present(binding):
+    return attachment(binding) is not None
+
+
+def verify_port(fd, binding, expected_node):
+    if _node_identity(os.fstat(fd)) != expected_node:
+        raise RuntimeError("The opened USB node does not match the admitted attachment.")
     data = bytearray(CONNINFO.size)
     fcntl.ioctl(fd, CONNINFO_EX, data, True)
     size, bus, address, _, count, *ports = CONNINFO.unpack(data)

@@ -39,7 +39,10 @@ def submit_p3(ctx, params):
     if resource is None or ctx.project not in resource["projects"] or resource["kind"] != "usb":
         raise ResourceError("RESOURCE_NOT_FOUND", "No enrolled P3 matches this resource.")
     binding = p3.selector(resource["binding"])
-    spec = {"resource_id": resource["resource_id"], "binding": binding,
+    connection = p3.attachment(binding)
+    if connection is None:
+        raise ResourceError("RESOURCE_UNAVAILABLE", "The enrolled P3 is absent.")
+    spec = {"resource_id": resource["resource_id"], "binding": binding, "attachment": connection,
             "binding_generation": ctx.meta[resource["resource_id"]]["generation"]}
     return _submit(ctx, resource, "capture", p3.PROFILE, p3.TIMEOUT, p3.digest(spec), spec=encode(spec))
 
@@ -67,7 +70,15 @@ def artifact(ctx, params):
     if row is None:
         raise ResourceError("ARTIFACT_NOT_FOUND", "No retained artifact exists for this job.")
     raw = row["data"]
-    return p3.artifact(raw) | {"data_b64": base64.b64encode(raw).decode("ascii")}
+    recorded = json.loads(job["result"])["artifact"]
+    error = ResourceError("STORAGE_FAILURE", "The P3 artifact does not match its committed metadata.")
+    try:
+        actual = p3.artifact(raw)
+    except ResourceError as invalid:
+        raise error from invalid
+    if recorded != actual:
+        raise error
+    return recorded | {"data_b64": base64.b64encode(raw).decode("ascii")}
 
 
 def _owned_job(ctx, params):
@@ -129,13 +140,15 @@ def can_dispatch(ctx, job):
     if (row is None or row["state"] != "running" or row["lease_state"] != "active"
             or row["boot_id"] != ctx.now.boot_id or ctx.now.elapsed * NANOSECONDS >= job["dispatch_before_ns"]):
         return False
-    if job["profile"] == PROFILE:
-        return True
-    spec = job["spec"]
+    return job["profile"] == PROFILE or _current_p3_binding(ctx, job["spec"])
+
+
+def _current_p3_binding(ctx, spec):
     resource = ctx.config.resources.get(spec["resource_id"])
-    return (resource is not None and resource["binding"] == spec["binding"]
+    return (resource is not None and resource["administrative_state"] == "enabled"
+            and resource["binding"] == spec["binding"]
             and ctx.meta[spec["resource_id"]]["generation"] == spec["binding_generation"]
-            and p3.present(spec["binding"]))
+            and p3.attachment(spec["binding"]) == spec["attachment"])
 
 
 def finish(ctx, job, result):
@@ -145,7 +158,12 @@ def finish(ctx, job, result):
     if result is None:
         _uncertain(ctx, job, "RUNNER_CLEANUP_UNCONFIRMED")
         return
+    lease = ctx.db.execute("SELECT * FROM leases WHERE lease_id = ?", (job["lease_id"],)).fetchone()
     if job["profile"] == p3.PROFILE:
+        if (lease["state"] != "active" or lease["boot_id"] != ctx.now.boot_id
+                or ctx.now.elapsed >= lease["heartbeat_elapsed"] or not _current_p3_binding(ctx, job["spec"])):
+            _uncertain(ctx, job, "P3_BINDING_UNCONFIRMED")
+            return
         wire = {"outcome": "completed", "artifact": p3.artifact(result)}
         ctx.db.execute("INSERT INTO job_artifacts VALUES (?, ?)", (job["job_id"], result))
         ctx.db.execute("""DELETE FROM job_artifacts WHERE rowid NOT IN
@@ -155,6 +173,5 @@ def finish(ctx, job, result):
         wire = result.to_wire()
         state = "succeeded" if result.outcome == "completed" and result.exit_status == 0 else "failed"
     ctx.db.execute("UPDATE jobs SET state = ?, result = ? WHERE job_id = ?", (state, encode(wire), job["job_id"]))
-    lease = ctx.db.execute("SELECT * FROM leases WHERE lease_id = ?", (job["lease_id"],)).fetchone()
     leases._transition(ctx, lease, "released", "RUNNER_CLEANUP_CONFIRMED", actor=None)
     _event(ctx, job, "job.finish", "RUNNER_CLEANUP_CONFIRMED", {"state": state, "outcome": wire["outcome"]})

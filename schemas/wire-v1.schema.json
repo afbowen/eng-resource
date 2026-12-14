@@ -38,6 +38,18 @@
         "timeout_seconds": {"type": "integer", "minimum": 1, "maximum": 60}
       }
     },
+    "p3_submit": {
+      "type": "object",
+      "required": ["resource"],
+      "additionalProperties": false,
+      "properties": {"resource": {"anyOf": [{"$ref": "#/definitions/id"}, {"$ref": "#/definitions/name"}]}}
+    },
+    "job_ref": {
+      "type": "object",
+      "required": ["job_id"],
+      "additionalProperties": false,
+      "properties": {"job_id": {"$ref": "#/definitions/id"}}
+    },
     "request": {
       "type": "object",
       "required": ["schema_version", "request_id", "method", "params"],
@@ -50,7 +62,7 @@
         "operation_id": {"$ref": "#/definitions/id"},
         "params": {"type": "object"}
       },
-      "if": {"properties": {"method": {"enum": ["lease.acquire", "lease.renew", "lease.release", "recovery.resolve", "admin.apply", "admin.mode.set", "job.submit"]}}},
+      "if": {"properties": {"method": {"enum": ["lease.acquire", "lease.renew", "lease.release", "recovery.resolve", "admin.apply", "admin.mode.set", "job.submit", "job.p3-submit"]}}},
       "then": {"required": ["operation_id"]},
       "else": {"not": {"required": ["operation_id"]}},
       "allOf": [{
@@ -59,6 +71,12 @@
       }, {
         "if": {"properties": {"method": {"const": "job.submit"}}},
         "then": {"properties": {"params": {"$ref": "#/definitions/synthetic_submit"}}}
+      }, {
+        "if": {"properties": {"method": {"const": "job.p3-submit"}}},
+        "then": {"properties": {"params": {"$ref": "#/definitions/p3_submit"}}}
+      }, {
+        "if": {"properties": {"method": {"enum": ["job.status", "job.artifact"]}}},
+        "then": {"properties": {"params": {"$ref": "#/definitions/job_ref"}}}
       }]
     },
     "response": {

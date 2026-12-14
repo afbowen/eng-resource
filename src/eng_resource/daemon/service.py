@@ -236,7 +236,8 @@ class Service:
 
     def _context(self, db, uid=None, request=None):
         return Context(db, self.clock.now(), uid, request or {}, self.daemon_uid,
-                       runner_enabled=self.runner is not None, p3_enabled=self.p3_runner is not None)
+                       runner_enabled=self.runner is not None,
+                       p3_enabled=self.p3_runner is not None and self.p3_runner.ready())
 
     def reconcile(self, *, startup=False, take_job=False):
         with self.store.transaction() as db:

@@ -45,7 +45,14 @@ class UnixSyntheticRunner:
 
 class UnixP3Runner:
     def __init__(self, path):
-        self.path = protected_socket(path)
+        self.path = Path(path)
+
+    def ready(self):
+        try:
+            protected_socket(self.path)
+        except (OSError, RuntimeError):
+            return False
+        return True
 
     def run(self, job):
         request = {key: job[key] for key in ("job_id", "spec", "dispatch_before_ns")}

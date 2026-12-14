@@ -224,7 +224,8 @@ def main(argv=None):
     parser.add_argument("--config", type=Path, help="protected JSON configuration for initial bootstrap")
     parser.add_argument("--socket-mode", choices=("0600", "0660"), default="0600")
     parser.add_argument("--synthetic-runner-socket", type=Path, help="administrator-owned private synthetic runner socket")
-    parser.add_argument("--p3-runner-socket", type=Path, help="administrator-owned private P3 worker socket")
+    parser.add_argument("--p3-runner-socket", type=Path, default=os.getenv("ERM_P3_RUNNER_SOCKET"),
+                        help="administrator-owned private P3 worker socket")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(name)s: %(message)s")
     os.umask(0o077)

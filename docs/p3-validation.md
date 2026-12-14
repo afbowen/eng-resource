@@ -13,7 +13,8 @@ worker. A reviewed thermal-capture release supplies acquisition and the native
 NPZ format.
 
 Read readiness from the authorized local USB topology. At dispatch, verify
-the enrolled binding generation and use a dedicated non-login worker with
+the enrolled binding generation and live kernel attachment. The job pins
+its sysfs object, device-node identity and USB address. Use a dedicated non-login worker with
 one selected device node, a closed cgroup device policy and no network.
 Validate port, VID/PID and the enrolled standard USB serial when present
 on the opened USB handle before any vendor transfer or interface claim.
@@ -79,10 +80,11 @@ the camera protocol stays with thermal-capture.
    by root and the P3 worker group. Its object contains `resource_id`,
    `binding` and `binding_generation` copied from the approved inventory.
    Retain the original registry and database backup for recovery.
-5. Verify and install the P3 socket and service template. Add the protected
-   socket path `--p3-runner-socket /run/eng-resource-p3/runner.sock` to the
-   daemon only after the new socket is ready. Keep the existing synthetic
-   socket and unit settings. Use the same state directory to retain leases.
+5. Verify and install the P3 socket and service template. Enable the
+   [daemon drop-in](../deploy/systemd/p3-enabled.conf) only after the new
+   socket and worker are qualified. The daemon can serve the existing
+   synthetic profile when the optional P3 socket is unavailable. Use the
+   same state directory to retain leases.
    The additive schema migration requires a compatible pre-upgrade database
    for rollback to older daemon code. Record every new file, owner, mode,
    checksum and activated unit for Ansible.

@@ -17,18 +17,25 @@ from .runner_transport import peer_uid
 from .synthetic import NANOSECONDS, boot_time_ns
 
 
-def capture(binding, deadline):
+def capture(binding, expected_attachment, deadline):
     from thermal_capture.backends.p3 import P3Camera
     from thermal_capture.snapshot import save_snapshot
 
+    if p3.attachment(binding, node=p3.USB_NODE) != expected_attachment:
+        raise RuntimeError("The enrolled P3 attachment changed before opening.")
     fd = os.open(p3.USB_NODE, os.O_RDWR | os.O_CLOEXEC | os.O_NOFOLLOW)
     try:
-        location = p3.verify_port(fd, binding)
+        location = p3.verify_port(fd, binding, expected_attachment["node"])
+        if (location[:2] != (expected_attachment["bus"], expected_attachment["address"])
+                or p3.attachment(binding, node=p3.USB_NODE) != expected_attachment):
+            raise RuntimeError("The opened P3 differs from the admitted attachment.")
         if boot_time_ns() >= deadline:
             raise RuntimeError("The P3 dispatch window ended before device initialization.")
         with P3Camera.open_usb_fd(fd, expected_usb_serial=binding.get("serial"),
                                    verified_location=location) as camera:
             captured = camera.read(timeout=10)
+        if p3.verify_port(fd, binding, expected_attachment["node"]) != location or p3.attachment(binding, node=p3.USB_NODE) != expected_attachment:
+            raise RuntimeError("The enrolled USB handle changed during capture.")
     finally:
         os.close(fd)
     with TemporaryDirectory(prefix="erm-p3-") as directory:
@@ -64,17 +71,19 @@ def main(argv=None):
             whole(enrollment["binding_generation"], "P3 binding generation", 1, 2**63 - 1)
             request = fields(socket_frame(connection, 4, 4096), ("job_id", "spec", "dispatch_before_ns"))
             job_id = identifier(request["job_id"], "P3 job ID")
-            if p3.digest(request["spec"]) != p3.digest(enrollment):
+            spec = fields(request["spec"], (*enrollment, "attachment"))
+            expected = fields(spec["attachment"], ("bus", "address", "sysfs_device", "sysfs_inode", "node"))
+            if p3.digest({key: spec[key] for key in enrollment}) != p3.digest(enrollment):
                 raise RuntimeError("The P3 job does not match the independently enrolled USB binding.")
             deadline = whole(request["dispatch_before_ns"], "dispatch deadline", 1, 2**63 - 1)
             started = boot_time_ns()
             if started >= deadline:
                 raise RuntimeError("The admitted P3 dispatch window expired.")
-            raw = capture(enrollment["binding"], deadline)
+            raw = capture(enrollment["binding"], expected, deadline)
             if boot_time_ns() >= started + p3.TIMEOUT * NANOSECONDS:
                 raise RuntimeError("The P3 capture exceeded its execution budget.")
             connection.settimeout(4)
-            connection.sendall(frame({"job_id": job_id, "spec_sha256": p3.digest(enrollment),
+            connection.sendall(frame({"job_id": job_id, "spec_sha256": p3.digest(spec),
                                       "worker_unit": cgroup.name,
                                       "artifact_b64": base64.b64encode(raw).decode("ascii")}))
         return 0
