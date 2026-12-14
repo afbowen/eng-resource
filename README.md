@@ -19,6 +19,7 @@ execution increments extend the local foundation. Check the [roadmap](docs/roadm
 for qualification status. General approval workflows and hardware isolation
 remain later work.
 
+- [Standalone read-only web UI](docs/web.md)
 - [Architecture and repository layout](docs/design/architecture.md)
 - [SDK and CLI contract](docs/design/interfaces.md)
 - [Operations and recovery](docs/operations.md)

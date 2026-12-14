@@ -1,0 +1,190 @@
+"""Start an authenticated, loopback-only inspection UI."""
+
+import argparse
+import json
+import re
+import secrets
+import sys
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from ..client import Client
+from ..protocol import ResourceError, identifier, name
+from .monitor import Monitor
+
+STATIC = Path(__file__).with_name("static")
+LOOPBACK_HOST = re.compile(r"(?:localhost|127\.0\.0\.1)(?::[0-9]{1,5})?", re.ASCII | re.IGNORECASE)
+ASSETS = {"/assets/index.js", "/assets/index.css"}
+CONTENT_TYPES = {".html": "text/html", ".css": "text/css", ".js": "text/javascript"}
+
+
+class BrowserServer(ThreadingHTTPServer):
+    def __init__(self, port, monitors, token, static=STATIC):
+        super().__init__(("127.0.0.1", port), BrowserHandler)
+        self.monitors = monitors
+        self.token = token
+        self.static = static
+
+    def get_request(self):
+        connection, address = super().get_request()
+        connection.settimeout(10)
+        return connection, address
+
+
+class BrowserHandler(BaseHTTPRequestHandler):
+    server: BrowserServer
+
+    def log_message(self, *_):
+        # The console prints the launch URL. Request paths can contain private identifiers.
+        return
+
+    def _send(self, status, body, content_type):
+        self.send_response(status)
+        self.send_header("Content-Type", f"{content_type}; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'none'; script-src 'self'; style-src 'self'; "
+                         "connect-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _json(self, status, value):
+        self._send(status, json.dumps(value, ensure_ascii=True).encode("ascii"), "application/json")
+
+    def do_GET(self):
+        hosts = self.headers.get_all("Host", [])
+        if len(hosts) != 1 or not LOOPBACK_HOST.fullmatch(hosts[0]):
+            self._json(HTTPStatus.FORBIDDEN, {"message": "Open the UI using a loopback address."})
+            return
+
+        try:
+            url = urlsplit(self.path)
+        except ValueError:
+            self._json(HTTPStatus.BAD_REQUEST, {"message": "Invalid request URL."})
+            return
+        if not url.scheme and not url.netloc:
+            if url.path.startswith("/api/"):
+                self._api(url)
+                return
+            if url.path == "/" or url.path in ASSETS:
+                file = self.server.static / ("index.html" if url.path == "/" else url.path[1:])
+                try:
+                    body = file.read_bytes()
+                except FileNotFoundError:
+                    pass
+                else:
+                    self._send(HTTPStatus.OK, body, CONTENT_TYPES[file.suffix])
+                    return
+        self._json(HTTPStatus.NOT_FOUND, {"message": "No page matches this URL."})
+
+    def _api(self, url):
+        expected = f"Bearer {self.server.token}".encode("ascii")
+        provided = self.headers.get("Authorization", "").encode("latin-1")
+        if not secrets.compare_digest(provided, expected):
+            self._json(HTTPStatus.UNAUTHORIZED, {"message": "Open the session URL printed by erm-web."})
+            return
+        if url.path == "/api/snapshot":
+            self._json(HTTPStatus.OK, {"hosts": [monitor.view for monitor in self.server.monitors.values()]})
+            return
+        if url.path == "/api/job":
+            self._job(url.query)
+            return
+        self._json(HTTPStatus.NOT_FOUND, {"message": "No inspection endpoint matches this URL."})
+
+    def _job(self, query):
+        try:
+            parameters = parse_qs(query, max_num_fields=2, strict_parsing=True)
+            (label,) = parameters["host"]
+            (job_id,) = parameters["id"]
+            identifier(job_id, "job ID")
+        except (KeyError, ValueError, ResourceError):
+            self._json(HTTPStatus.BAD_REQUEST, {"message": "Select a computer and job ID."})
+            return
+        monitor = self.server.monitors.get(label)
+        if monitor is None:
+            self._json(HTTPStatus.NOT_FOUND, {"message": "This computer is not configured."})
+            return
+        try:
+            details = monitor.job_details(job_id)
+        except ResourceError as error:
+            status = HTTPStatus.NOT_FOUND if error.code == "JOB_NOT_FOUND" else HTTPStatus.SERVICE_UNAVAILABLE
+            self._json(status, {"code": error.code, "message": str(error)})
+        else:
+            self._json(HTTPStatus.OK, details)
+
+    def _read_only(self):
+        self._json(HTTPStatus.METHOD_NOT_ALLOWED, {"message": "This UI supports read-only inspection."})
+
+    do_POST = do_PUT = do_PATCH = do_DELETE = _read_only
+
+
+def _parser():
+    parser = argparse.ArgumentParser(description="Serve the read-only Engineering Resource web UI on loopback.")
+    parser.add_argument("--socket", type=Path, help="Include a local daemon at this Unix socket.")
+    parser.add_argument("--host", action="append", default=[], metavar="[LABEL=]ALIAS",
+                        help="Include an enrolled SSH host. Repeat for each host.")
+    parser.add_argument("--ssh-profiles", type=Path, help="Existing eng-resource SSH profile JSON file.")
+    parser.add_argument("--project", help="Select an authorized project. Defaults to daemon inference.")
+    parser.add_argument("--port", type=int, default=8765, help="Loopback port (default 8765).")
+    parser.add_argument("--interval", type=int, default=10, help="Seconds between host polls (default 10).")
+    return parser
+
+
+def _monitors(args):
+    monitors = {}
+    if args.socket is not None or not args.host:
+        monitors["local"] = Monitor("local", "unix", Client.local(args.socket, project=args.project), args.interval)
+    aliases = set()
+    for target in args.host:
+        label, separator, alias = target.partition("=")
+        label = name(label, "computer label")
+        if label in monitors:
+            raise ValueError(f"Duplicate computer label {label}.")
+        alias = alias if separator else label
+        if alias in aliases:
+            raise ValueError(f"Duplicate SSH alias {alias}.")
+        aliases.add(alias)
+        client = Client.for_host(alias, args.ssh_profiles, project=args.project)
+        monitors[label] = Monitor(label, "ssh", client, args.interval)
+    return monitors
+
+
+def main(argv=None):
+    parser = _parser()
+    args = parser.parse_args(argv)
+    if args.host and not args.ssh_profiles:
+        parser.error("--host requires --ssh-profiles")
+    if not 0 <= args.port <= 65535:
+        parser.error("--port must be from 0 to 65535")
+    if not 2 <= args.interval <= 3600:
+        parser.error("--interval must be from 2 to 3600 seconds")
+    if not (STATIC / "index.html").is_file():
+        parser.error("Browser assets are missing. Build the optional frontend as described in docs/web.md.")
+    token = secrets.token_urlsafe(32)
+    try:
+        monitors = _monitors(args)
+        server = BrowserServer(args.port, monitors, token)
+    except (ResourceError, OSError, ValueError) as error:
+        print(f"erm-web: {error}", file=sys.stderr)
+        return 1
+    with server:
+        for monitor in monitors.values():
+            monitor.worker.start()
+        print(f"Open http://127.0.0.1:{server.server_port}/#access={token}", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            for monitor in monitors.values():
+                monitor.stopped.set()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

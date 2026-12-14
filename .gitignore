@@ -4,3 +4,7 @@ __pycache__/
 .venv/
 build/
 dist/
+.ui-tools/
+.ui-browser/
+frontend/node_modules/
+src/eng_resource/web/static/
