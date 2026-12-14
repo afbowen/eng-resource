@@ -31,6 +31,7 @@ eng-resource qualification install. If a reserved path or user already exists,
 stop and review it with the administrator before reusing it.
 
 ```bash
+export LC_ALL=C
 ARCHIVE_SHA256=PASTE_ARCHIVE_SHA256_FROM_HANDOFF
 archive="$HOME/erm-pi-pr3-0a94003.tar.gz"
 printf '%s  %s\n' "$ARCHIVE_SHA256" "$archive" | sha256sum --check --strict - &&
@@ -42,7 +43,11 @@ base=/root/erm-pi-pr3-0a94003
 test "$(hostname -s)" = pi4-syneng
 test "$(uname -m)" = aarch64
 test "$(stat -fc %T /sys/fs/cgroup)" = cgroup2fs
-test "$(systemd --version | awk 'NR == 1 {print $2}')" -ge 255
+systemd_version=$(/usr/bin/systemctl --version | awk 'NR == 1 {print $2}')
+if ! [[ "$systemd_version" =~ ^[0-9]+$ ]] || ((systemd_version < 255)); then
+  printf 'Requires systemd 255 or later (found %s).\n' "${systemd_version:-unknown}" >&2
+  exit 1
+fi
 getent passwd hil-worker >/dev/null
 getent group hil-worker >/dev/null
 for program in /usr/bin/python3 /usr/bin/bwrap /usr/bin/ldd /usr/sbin/sshd /usr/sbin/nft; do
@@ -74,7 +79,7 @@ install -d -m 0700 evidence
 nft --stateless list ruleset >evidence/firewall.before
 sshd -T -C user=hil-worker,host=localhost,addr=127.0.0.1 >evidence/legacy-ssh.before
 id hil-worker >evidence/hil-worker.before
-{ date -u; uname -srmo; systemd --version | head -n 1; /usr/bin/bwrap --version;
+{ date -u; uname -srmo; /usr/bin/systemctl --version | head -n 1; /usr/bin/bwrap --version;
   /usr/bin/python3 --version; dpkg-query -W bubblewrap libseccomp2 openssh-server systemd; } >evidence/platform.txt
 
 groupadd --system eng-resource
