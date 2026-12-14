@@ -225,7 +225,8 @@ test, check its released lease, and repeat the legacy `hostname` and
 
 Run on the **Pi as administrator** through the existing administrator
 connection. Remove only the installed qualification drop-in and key.
-Retain the state and evidence so uncertain leases can be recovered safely.
+Disable the dedicated bridge account's login shell and retain the state and
+evidence so uncertain leases can be recovered safely.
 
 ```bash
 sudo bash -s <<'ROOT'
@@ -233,6 +234,11 @@ set -euo pipefail
 base=/root/erm-pi-pr3-0a94003
 drop=/etc/ssh/sshd_config.d/90-eng-resource-pi-synthetic.conf
 keys=/etc/eng-resource/erm-pi-test.authorized_keys
+if bridge=$(getent passwd erm-pi-test); then
+  test "$(printf '%s\n' "$bridge" | cut -d: -f6)" = /var/empty/erm-pi-test
+  test "$(id -gn erm-pi-test)" = eng-resource-bridge
+  usermod --shell /usr/sbin/nologin erm-pi-test
+fi
 if test -f "$drop"; then
   cmp "$base/sshd-pi-synthetic.conf" "$drop"
   mv "$drop" "$base/evidence/sshd-pi-synthetic.disabled"
