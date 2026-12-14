@@ -86,9 +86,40 @@ print(json.dumps({'schema_version': 1, 'request_id': request['request_id'], 'res
         with tempfile.TemporaryFile() as source, tempfile.TemporaryFile() as output:
             source.write(frame(wire("host.status")) + b"x")
             source.seek(0)
-            with self.assertRaises(ResourceError):
-                _relay(source.fileno(), output.fileno(), transport)
-            self.assertEqual(output.tell(), 0)
+            _relay(source.fileno(), output.fileno(), transport)
+            output.seek(0)
+            self.assertEqual(decode_frame(output.read())["error"]["code"], "INVALID_REQUEST")
+
+    def test_relay_reports_typed_protocol_errors_without_dispatching(self):
+        class NoDispatch:
+            def exchange(self, request):
+                raise AssertionError("The bridge forwarded a rejected envelope.")
+
+        for changes, code in [
+            ({"schema_version": 2}, "UNSUPPORTED_VERSION"),
+            ({"project": "INVALID"}, "INVALID_REQUEST"),
+            ({"operation_id": "not-a-uuid"}, "INVALID_REQUEST"),
+        ]:
+            with self.subTest(changes=changes), tempfile.TemporaryFile() as source, tempfile.TemporaryFile() as output:
+                source.write(frame(wire("host.status") | changes))
+                source.seek(0)
+                _relay(source.fileno(), output.fileno(), NoDispatch())
+                output.seek(0)
+                reply = decode_frame(output.read())
+                self.assertIsNone(reply["request_id"])
+                self.assertEqual(reply["error"]["code"], code)
+                self.assertFalse(reply["error"]["retryable"])
+
+    def test_invalid_local_profiles_and_timeouts_are_typed(self):
+        os.mkfifo(self.directory / "fifo")
+        with self.assertRaisesRegex(ResourceError, "regular file"):
+            SSHTransport("fixture", self.directory / "fifo")
+        self.profiles.write_text(json.dumps({"fixture": self.profile | {"identity_file": "/tmp/" + chr(0xD800)}}))
+        with self.assertRaises(ResourceError):
+            SSHTransport("fixture", self.profiles)
+        for timeout in (10**1000, float("nan"), float("inf")):
+            with self.subTest(timeout_type=type(timeout)), self.assertRaises(ResourceError):
+                SSHTransport("fixture", self.profiles, timeout=timeout)
 
     def test_bridge_refuses_alternative_command_before_opening_sockets_or_locks(self):
         result = subprocess.run(

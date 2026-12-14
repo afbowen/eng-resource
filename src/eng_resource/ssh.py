@@ -1,9 +1,9 @@
 """Restricted OpenSSH transport for the existing daemon protocol."""
 
-import math
 import os
 import re
 import selectors
+import stat
 import subprocess
 import time
 from ipaddress import ip_address
@@ -30,6 +30,7 @@ def decode_frame(data):
 
 def _path(value, label):
     if (not isinstance(value, str) or not value or not Path(value).is_absolute()
+            or any(ord(char) < 32 or 127 <= ord(char) < 160 or 0xD800 <= ord(char) <= 0xDFFF for char in value)
             or any(char in value for char in '\0\r\n\t%"\\$`')):
         raise bad(f"{label} must be an absolute path without SSH substitutions or control characters.")
     return value
@@ -50,9 +51,12 @@ def _endpoint(value):
 def _ssh_command(alias, profile_path):
     name(alias, "host alias")
     try:
-        with Path(profile_path).open("rb") as source:
+        fd = os.open(profile_path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+        with os.fdopen(fd, "rb") as source:
+            if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+                raise bad("The SSH host profile must be a regular file.")
             data = source.read(MAX_PROFILE + 1)
-    except OSError as error:
+    except (OSError, ValueError) as error:
         raise bad("Could not read the SSH host profile file.") from error
     if len(data) > MAX_PROFILE:
         raise bad("The SSH host profile file is too large.")
@@ -116,7 +120,7 @@ class SSHTransport:
     """Use one authenticated SSH session for each daemon request."""
 
     def __init__(self, alias, profile_path, timeout=15.0):
-        if type(timeout) not in (int, float) or not math.isfinite(timeout) or not 0 < timeout <= 60:
+        if type(timeout) not in (int, float) or not 0 < timeout <= 60:
             raise bad("SSH exchange timeout must be between zero and 60 seconds.")
         self.command = _ssh_command(alias, profile_path)
         self.timeout = timeout

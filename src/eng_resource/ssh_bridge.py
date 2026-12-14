@@ -58,7 +58,12 @@ def _relay(input_fd, output_fd, transport, timeout=4):
         if not block:
             break
         data.extend(block)
-    request = check_request(decode_frame(data))
+    try:
+        request = check_request(decode_frame(data))
+    except ResourceError as error:
+        message = str(error) if error.code == "UNSUPPORTED_VERSION" else "Invalid bridge request frame or envelope."
+        _write(output_fd, response(None, error=ResourceError(error.code, message)), timeout)
+        return
     _write(output_fd, transport.exchange(request), timeout)
 
 
