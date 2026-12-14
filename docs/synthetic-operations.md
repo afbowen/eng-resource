@@ -134,6 +134,54 @@ configuration separately from packaged files. Roll back by stopping
 private admission and removing only the worker drop-in before reloading
 the manager. A reboot clears the temporary drop-in and the transient daemon.
 
+## Persist a qualified Pi installation
+
+Complete private qualification and the restricted SSH checks before enabling
+boot startup. Keep the enrolled daemon account, worker account, state directory,
+daemon socket, and SSH restrictions from the qualification installation.
+
+1. Place the approved launcher and its matching runtime manifest in
+   `/opt/eng-resource/qualification/launcher`. Keep that directory and the
+   executable root-owned, with no group or other writes. Use mode 0755 for
+   the binary and root ownership, worker group, and mode 0640 for the
+   manifest. Render the manifest with `pi-config.py runtime` and pin the
+   SHA-256 of the actual worker launcher. Keep the stock launcher and
+   manifest in place.
+2. For a rebuild, download the Debian release archives named in
+   [the build script](../deploy/qualification/build-pi-bubblewrap.sh). Use
+   Debian 13 ARM64 with GCC 14.2.0, binutils 2.44, Meson 1.7.0, Ninja 1.12.1,
+   and development packages matching the target libcap 2.75 and libselinux
+   3.8.1. Run the script as an unprivileged user with the archive directory
+   and a new output directory. Keep the source checksums, compiler output
+   and resulting executable digest with the deployment. A rebuilt digest
+   needs qualification before use.
+3. Install [the daemon unit](../deploy/systemd/eng-resource-pi.service) as
+   `/etc/systemd/system/eng-resource-pi.service` and the
+   [launcher settings](../deploy/systemd/synthetic-launcher.conf) as
+   `/etc/systemd/system/eng-resource-synthetic@.service.d/50-qualification-launcher.conf`.
+   Install [the tmpfiles config](../deploy/eng-resource-ssh.conf) as
+   `/etc/tmpfiles.d/eng-resource-ssh.conf`. Keep backups of replaced files,
+   the transient daemon command and any runtime-only launcher drop-in.
+4. Verify the new units with `systemd-analyze verify`. Schedule the cutover
+   while the synthetic lease is idle and all worker cgroups are empty.
+   Stop the transient daemon, retain the same protected state directory,
+   and remove the superseded runtime-only launcher drop-in. Run
+   `systemd-tmpfiles --create /etc/tmpfiles.d/eng-resource-ssh.conf`,
+   `systemctl daemon-reload`, and
+   `systemctl enable --now eng-resource-pi.service`. The daemon unit pulls
+   in the existing worker socket. Verify that the private path and normal VPS
+   smoke still pass and that the legacy SSH and health commands still work.
+   After a scheduled reboot, repeat those checks and confirm the packaged
+   launcher is still intact.
+
+For rollback, disable and stop only the new daemon unit, restore the saved
+tmpfiles config and launcher selection, reload the manager, and use the saved
+transient command with the existing database. Stop admission and confirm the
+worker cgroups are empty before switching the launcher or daemon. Keep the
+boot controller setting and existing SSH enrollment separate from this
+rollback. Ansible can manage the directory, verified files and drop-in,
+reload on changes, and enable the daemon once live qualification passes.
+
 ## Verify synthetic execution
 
 Submit [the smoke test](../examples/synthetic_smoke.py) from the VPS using a

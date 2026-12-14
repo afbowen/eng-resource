@@ -1,0 +1,19 @@
+[Unit]
+Description=Eng-resource daemon on the enrolled Pi
+Requires=eng-resource-synthetic.socket
+After=systemd-tmpfiles-setup.service eng-resource-synthetic.socket
+
+[Service]
+Type=exec
+User=eng-resource
+Group=eng-resource
+StateDirectory=eng-resource-pi-pr3
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ExecStart=/opt/eng-resource/venv/bin/ermd --config /etc/eng-resource/pi-synthetic.json --state-dir /var/lib/eng-resource-pi-pr3 --socket /run/eng-resource/erm.sock --socket-mode 0660 --synthetic-runner-socket /run/eng-resource-synthetic/runner.sock
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=multi-user.target

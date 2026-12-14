@@ -66,6 +66,28 @@ The original workspace remains available for review.
   [operations procedure](../synthetic-operations.md) records the provisioning
   changes for Ansible.
 
+## Persistent installation
+
+The enabled daemon started from a new ARM64 Pi boot with the existing
+database. systemd created the worker socket and tmpfiles recreated the bridge
+locks and setgid daemon socket directory. The VPS smoke passed through the
+existing tunnel, audited submission and completion, released its lease, and
+left an empty runner cgroup. The legacy SSH policy, firewall, worker identity,
+`hostname` and `health` checks agreed with the prior baseline.
+
+Two clean ARM64 runs of `bash deploy/qualification/build-pi-bubblewrap.sh`
+produced byte-identical binaries. The persistent worker now uses that
+artifact with SHA-256
+`fa9ffe34084882fea94f79c0959796ef5871ba1f48cc7c27507dfa326dbcb583`.
+Its manifest SHA-256 is
+`18b9e3f16e655db477fdab8e75c8e150f4a26d5938c941c255e2882f136950d6`.
+The rebuilt launcher passed private smoke, overflow and forked timeout, and
+a VPS smoke passed with exact output and lease release. Its selection is a
+worker-only persistent drop-in. The packaged binary and original manifest
+retained their checksums and `RestrictSUIDSGID=yes` is still effective.
+The prior qualified launcher and manifest remain in administrator storage
+for rollback.
+
 The original push was refused because the VPS SSH key is read-only. The
 maintainer later provisioned a fine-grained GitHub credential and the branches
 were published. The [runner PR](https://github.com/afbowen/eng-resource/pull/3)
