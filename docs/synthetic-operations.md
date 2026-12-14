@@ -5,6 +5,11 @@ test environment. The standing grant in [AGENTS.md](../AGENTS.md) covers
 synthetic job submission after qualification. Use the daemon and worker from
 the same reviewed source and record their revision and wheel SHA-256.
 
+The [administrator handoff](../deploy/qualification/ADMIN.md) lists the
+copyable fresh-install, private qualification, SSH enrollment and rollback
+commands. It uses the package and reviewed unit files for the selected
+revision and prepares target-specific inventory and runtime inputs.
+
 ## Install inputs
 
 1. Build the wheel with the documented [offline procedure](operations.md).
