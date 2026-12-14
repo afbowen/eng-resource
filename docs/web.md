@@ -23,13 +23,18 @@ socket when no targets are supplied. For the simulated inventory, start the
 .venv/bin/erm-web --socket "$demo/erm.sock" --project thermal-capture
 ```
 
-To inspect the enrolled Pi from the VPS, set `profiles` to your existing
-[SSH profile file](operations.md#enrolled-ssh-hosts). For example, label
-the existing `pi-test` SSH target as `pi4-syneng` in the browser:
+To inspect the enrolled Pi from the VPS, set `profiles` to the SSH profile
+file for the [dedicated read-only observer](operations.md#read-only-pi-observer).
+The following command labels the enrolled `pi-observer` alias as
+`pi4-syneng` in the browser.
 
 ```sh
-.venv/bin/erm-web --ssh-profiles "$profiles" --host pi4-syneng=pi-test --project pi-synthetic
+.venv/bin/erm-web --ssh-profiles "$profiles" --host pi4-syneng=pi-observer --project pi-synthetic
 ```
+
+Use the separate execution identity for authorized synthetic submissions.
+The observer sees job activity through project audit. The submitting
+identity can retrieve direct job results through the CLI or SDK.
 
 Repeat `--host [LABEL=]ALIAS` for additional enrolled computers. Combine it
 with `--socket` to include a local daemon. With no `--project`, each daemon
@@ -74,11 +79,17 @@ The application polls each host every 10 seconds by default. Use `--interval`
 to change this interval. The browser refreshes the current snapshot every two
 seconds. Initial audit catch-up is paged, and the UI marks it while in progress.
 
-For the Pi workflow, the enrolled actor needs both project audit access and an
-existing `resource.inspect` policy grant on the intended inventory. An online
-host with an empty resource list means that its daemon returned zero resources
-visible to that actor. Send policy requests through the host administrator's
-existing workflow.
+The Pi observer has project audit access and a principal-specific
+`resource.inspect` grant on the `synthetic-python` slot. An online host with
+an empty resource list has no inventory visible to that actor. The host
+administrator can revoke inventory visibility by removing that principal's
+scoped rule from the current configuration and applying the change with its
+current revision.
+
+Physical resource visualization is pending hardware availability and
+qualification. The registered synthetic slot exercises inventory, holds and
+job state through the real Pi daemon. The P3 and its physical observations
+require separate hardware verification.
 
 ## Verify locally
 

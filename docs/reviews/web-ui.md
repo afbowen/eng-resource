@@ -1,7 +1,8 @@
 # Standalone web UI review
 
-Implementation revision `96a715b` on `feat/resource-ui`, based on main
-`7b3338c`. See [the design decision](../adr/0005-local-web-inspection.md)
+Implementation revision `cfb5c55` on `feat/resource-ui`, based on main
+`345be0b`. The original independently reviewed implementation `96a715b`
+has the same code. See [the design decision](../adr/0005-local-web-inspection.md)
 and [launch and verification instructions](../web.md).
 
 ## Portable verification
@@ -22,17 +23,34 @@ and [launch and verification instructions](../web.md).
 
 ## Live Pi visibility
 
-- **Passed** a read-only check from the VPS through the existing enrolled
-  SSH profile. The installed UI displayed `pi4-syneng` as online and
-  opened a real job from its project audit.
-- **Blocked** Pi inventory acceptance. The daemon returned zero visible
-  inventory records for the enrolled identity. Seeing Pi inventory depends
-  on the administrator's existing resource inspection policy.
-- **Unverified** attribution of the visible historical job to the other
-  Codex agent and observation of a newly submitted live job. The local
-  Chromium test verifies automatic discovery from a separate test
-  principal. There was no job submission or installed host qualification
-  in the live visibility check.
+- **Passed** with the web process running on VPS loopback and connected
+  through the existing restricted Pi SSH profile. The maintainer accepted
+  the initial visual review. Chromium showed `pi4-syneng` online.
+- **Passed**, for the submitting identity, the administrator-approved
+  inspection change through the
+  daemon's revision-checked configuration API. The persisted configuration
+  diff contained one `resource.inspect` rule, scoped to the existing
+  `pi-synthetic` execution principal and the registered
+  `synthetic-python` slot. The previous configuration was saved in private
+  administrator state. Rollback uses the current revision to remove just that
+  rule.
+- **Passed** inventory list and detail through the submitting identity. The
+  slot was labeled simulated, and project audit remained readable.
+  Host-wide audit, an unrelated project, and configuration administration
+  remained denied.
+- **Passed** with an authorized bounded synthetic Python job submitted
+  through the existing execution identity. Chromium displayed the slot as
+  available, reserved with its hold ID, and available again after release.
+  Jobs showed the succeeded result and exit code 0. The SDK confirmed
+  the exact synthetic output and released lease. Visible hold IDs and
+  direct job results in this check were scoped to the submitting identity.
+- **Passed** a separate Chromium check with the dedicated read-only Pi
+  observer profile. It showed the available synthetic slot and the succeeded
+  job through project audit. Direct reads of the submitting identity's job
+  and lease and host-wide audit were denied.
+- **Pending** physical resource visualization until hardware is available
+  and qualified. The live Pi check used the synthetic slot. The P3 and
+  physical resource observations require separate verification.
 
 ## Independent review
 
