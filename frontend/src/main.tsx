@@ -287,7 +287,7 @@ function App() {
           </a>;
         })}
       </nav>
-      <div className="sidebar-footer"><span className="footer-icon"><Cable size={16} aria-hidden="true" /></span><span>Local session<small>Read-only inspection</small></span></div>
+      <div className="sidebar-footer"><span className="footer-icon"><Cable size={16} aria-hidden="true" /></span><span>{location.protocol === 'https:' ? <a href="/auth/logout">Sign out</a> : 'Local session'}<small>Read-only inspection</small></span></div>
     </aside>
     <div className="workspace">
       <header className="topbar"><span><LayoutGrid size={17} aria-hidden="true" /> Workspace <span className="slash">/</span> <strong>{sections[section].title}</strong></span>

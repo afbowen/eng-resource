@@ -91,6 +91,37 @@ qualification. The registered synthetic slot exercises inventory, holds and
 job state through the real Pi daemon. The P3 and its physical observations
 require separate hardware verification.
 
+## Private HTTPS observer pilot
+
+Install the optional `google-login` extra using the pinned
+[dependency list](../requirements-google-login.lock). Place one loopback
+`erm-web` process behind an approved private HTTPS ingress which preserves
+the external Host and Origin. Supply one approved observer SSH profile and
+an explicit project as for local inspection, plus
+`--google-auth-config /absolute/private/login.json`.
+
+The credential file must be readable by the service identity only.
+
+```json
+{
+  "origin": "https://resources.example.net",
+  "client_id": "example.apps.googleusercontent.com",
+  "client_secret": "synthetic-example",
+  "allowed_subjects": ["example-subject"]
+}
+```
+
+Register `https://resources.example.net/auth/google/callback` on the separate
+Google web client. To identify an operator's subject, start with an empty
+allowlist. The verified Google account sees its subject on the denied sign-in
+page and has no inspection access. Add only approved subjects and restart
+the process. Removing a subject and restarting revokes access. Sign out
+invalidates that browser session. All authorized viewers use the same
+restricted observer view. The resource daemon still controls project,
+resource, job, and lease visibility.
+
+See [ADR 0006](adr/0006-private-observer-browser.md) for the trust boundary.
+
 ## Verify locally
 
 Run the [offline suite](../README.md) with no frontend dependencies. To exercise

@@ -28,7 +28,7 @@ export type Host = {
 };
 export type Snapshot = { hosts: Host[] };
 
-const access = new URLSearchParams(location.hash.slice(1)).get('access');
+const access = location.protocol === 'http:' ? new URLSearchParams(location.hash.slice(1)).get('access') : null;
 if (access) {
   sessionStorage.setItem('erm-web-access', access);
   history.replaceState(null, '', location.pathname);
@@ -41,8 +41,9 @@ export class ApiError extends Error {
 }
 
 export async function api<T>(path: string, signal: AbortSignal): Promise<T> {
+  const token = location.protocol === 'http:' ? sessionStorage.getItem('erm-web-access') : null;
   const response = await fetch(`/api/${path}`, {
-    signal, headers: { Authorization: `Bearer ${sessionStorage.getItem('erm-web-access') ?? ''}` },
+    signal, headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   if (!response.ok) {
     const failure: { code?: string; message: string } = await response.json();
